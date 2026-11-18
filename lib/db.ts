@@ -1,4 +1,5 @@
 import 'server-only';
+import { sslConfig } from './ssl';
 import mysql, { type Pool, type PoolConnection, type RowDataPacket, type ResultSetHeader } from 'mysql2/promise';
 
 export const TIMEZONE = process.env.DB_TIMEZONE || '+07:00';
@@ -24,7 +25,7 @@ function createPool(): Pool {
     decimalNumbers: true,
     supportBigNumbers: true,
     charset: 'utf8mb4',
-    ssl: process.env.DB_SSL === '1' ? { rejectUnauthorized: true, minVersion: 'TLSv1.2' } : undefined,
+    ssl: sslConfig(),
   });
   pool.pool.on('connection', (conn) => {
     conn.query(`SET time_zone = ${mysql.escape(TIMEZONE)}`);

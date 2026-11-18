@@ -3,6 +3,7 @@ import 'dotenv/config';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import mysql from 'mysql2/promise';
+import { sslConfig } from '../lib/ssl';
 
 async function main() {
   const name = process.env.DB_NAME || 'miunyum';
@@ -12,7 +13,7 @@ async function main() {
     user: process.env.DB_USER || 'root',
     password: process.env.DB_PASSWORD || '',
     multipleStatements: true,
-    ssl: process.env.DB_SSL === '1' ? { rejectUnauthorized: true, minVersion: 'TLSv1.2' } : undefined,
+    ssl: sslConfig(),
   });
   // Một số MySQL cloud không cho tạo database mới — khi đó tạo sẵn trên dashboard rồi bỏ qua lỗi
   try {

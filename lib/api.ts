@@ -34,9 +34,22 @@ export function withAuth<C extends object>(fn: Handler<C>) {
   };
 }
 
+// Lỗi kết nối CSDL thường gặp → thông báo dễ hiểu thay vì "Lỗi máy chủ"
+const DB_ERRORS: Record<string, string> = {
+  ECONNREFUSED: 'Không kết nối được MySQL. Hãy kiểm tra MySQL đã chạy và DB_HOST/DB_PORT đúng.',
+  ETIMEDOUT: 'Kết nối MySQL bị quá thời gian. Kiểm tra DB_HOST/DB_PORT và tường lửa.',
+  ENOTFOUND: 'Không tìm thấy máy chủ MySQL (DB_HOST sai).',
+  ER_ACCESS_DENIED_ERROR: 'MySQL từ chối đăng nhập. Kiểm tra DB_USER/DB_PASSWORD.',
+  ER_BAD_DB_ERROR: 'Chưa có database. Hãy chạy: npm run db:init',
+  ER_NO_SUCH_TABLE: 'Chưa có bảng dữ liệu. Hãy chạy: npm run db:init',
+  HANDSHAKE_SSL_ERROR: 'Lỗi SSL khi kết nối MySQL. Kiểm tra DB_SSL.',
+};
+
 export function errorResponse(err: unknown): Response {
   if (err instanceof ApiError) return NextResponse.json({ error: err.message }, { status: err.status });
   console.error(err);
+  const dbMessage = DB_ERRORS[(err as { code?: string })?.code ?? ''];
+  if (dbMessage) return NextResponse.json({ error: dbMessage }, { status: 503 });
   return NextResponse.json({ error: 'Lỗi máy chủ. Vui lòng thử lại.' }, { status: 500 });
 }
 

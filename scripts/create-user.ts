@@ -3,6 +3,7 @@
 import 'dotenv/config';
 import bcrypt from 'bcryptjs';
 import mysql from 'mysql2/promise';
+import { sslConfig } from '../lib/ssl';
 
 async function main() {
   const [usernameRaw, password, displayName = ''] = process.argv.slice(2);
@@ -22,7 +23,7 @@ async function main() {
     user: process.env.DB_USER || 'root',
     password: process.env.DB_PASSWORD || '',
     database: process.env.DB_NAME || 'miunyum',
-    ssl: process.env.DB_SSL === '1' ? { rejectUnauthorized: true, minVersion: 'TLSv1.2' } : undefined,
+    ssl: sslConfig(),
   });
   const hash = await bcrypt.hash(password, 10);
   await conn.query(

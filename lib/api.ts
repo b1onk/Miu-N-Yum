@@ -1,0 +1,100 @@
+import 'server-only';
+import { cookies } from 'next/headers';
+import { NextResponse } from 'next/server';
+import { SESSION_COOKIE, verifySession, type SessionPayload } from './session';
+import { query, type RowDataPacket } from './db';
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+export async function getSession(): Promise<SessionPayload | null> {
+  const store = await cookies();
+  const session = await verifySession(store.get(SESSION_COOKIE)?.value);
+  if (!session) return null;
+  // Đảm bảo tài khoản vẫn còn tồn tại (đã bị xoá thì phiên hết hiệu lực)
+  const rows = await query<RowDataPacket>('SELECT id FROM users WHERE id = ?', [session.uid]);
+  return rows.length ? session : null;
+}
+
+type Handler<C> = (req: Request, ctx: C & { user: SessionPayload }) => Promise<Response>;
+
+/** Bọc route handler: bắt buộc đăng nhập + trả lỗi dạng JSON. */
+export function withAuth<C extends object>(fn: Handler<C>) {
+  return async (req: Request, ctx: C): Promise<Response> => {
+    try {
+      const user = await getSession();
+      if (!user) return NextResponse.json({ error: 'Bạn cần đăng nhập.' }, { status: 401 });
+      return await fn(req, { ...ctx, user });
+    } catch (err) {
+      return errorResponse(err);
+    }
+  };
+}
+
+export function errorResponse(err: unknown): Response {
+  if (err instanceof ApiError) return NextResponse.json({ error: err.message }, { status: err.status });
+  console.error(err);
+  return NextResponse.json({ error: 'Lỗi máy chủ. Vui lòng thử lại.' }, { status: 500 });
+}
+
+export async function readJson(req: Request): Promise<Record<string, unknown>> {
+  try {
+    const body = await req.json();
+    if (body && typeof body === 'object' && !Array.isArray(body)) return body as Record<string, unknown>;
+  } catch {}
+  throw new ApiError(400, 'Dữ liệu gửi lên không hợp lệ.');
+}
+
+export function str(v: unknown, field: string, { max = 100, required = false } = {}): string {
+  const s = typeof v === 'string' ? v.trim() : v == null ? '' : String(v).trim();
+  if (required && !s) throw new ApiError(400, `${field} không được để trống.`);
+  if (s.length > max) throw new ApiError(400, `${field} tối đa ${max} ký tự.`);
+  return s;
+}
+
+/** Số nguyên không âm (tiền VNĐ, số lượng). */
+export function int(v: unknown, field: string, { min = 0, max = 1e13 } = {}): number {
+  const n = Math.floor(Number(v ?? 0));
+  if (!Number.isFinite(n) || n < min || n > max) throw new ApiError(400, `${field} không hợp lệ.`);
+  return n;
+}
+
+export function decimal(v: unknown, field: string): number {
+  const n = Math.round(Number(v) * 1000) / 1000;
+  if (!Number.isFinite(n) || n <= 0 || n > 1e9) throw new ApiError(400, `${field} phải lớn hơn 0.`);
+  return n;
+}
+
+export async function idParam(params: Promise<{ id: string }>): Promise<number> {
+  const { id } = await params;
+  const n = Number(id);
+  if (!Number.isInteger(n) || n <= 0) throw new ApiError(400, 'ID không hợp lệ.');
+  return n;
+}
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Đọc khoảng ngày ?from=YYYY-MM-DD&to=YYYY-MM-DD, mặc định: đầu tháng → hôm nay. */
+export function dateRange(url: URL): { from: string; to: string } {
+  const today = todayLocal();
+  let from = url.searchParams.get('from') || today.slice(0, 8) + '01';
+  let to = url.searchParams.get('to') || today;
+  if (!DATE_RE.test(from) || !DATE_RE.test(to)) throw new ApiError(400, 'Ngày không hợp lệ.');
+  if (from > to) [from, to] = [to, from];
+  return { from, to };
+}
+
+export function isDate(s: string): boolean {
+  return DATE_RE.test(s) && !Number.isNaN(Date.parse(s));
+}
+
+/** Ngày hôm nay theo múi giờ DB_TIMEZONE (mặc định +07:00). */
+export function todayLocal(): string {
+  const tz = process.env.DB_TIMEZONE || '+07:00';
+  const m = /^([+-])(\d{2}):(\d{2})$/.exec(tz);
+  const offsetMin = m ? (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) : 420;
+  return new Date(Date.now() + offsetMin * 60_000).toISOString().slice(0, 10);
+}

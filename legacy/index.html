@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sổ tích điểm khách hàng</title>
+<style>
+:root{--navy:#173b32;--green:#237a57;--mint:#e8f5ed;--cream:#fbfaf5;--line:#e5e9e3;--muted:#68766e;--red:#b94b42}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:#1d2d26;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1120px;margin:auto;padding:28px 20px 56px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:20px}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{width:46px;height:46px;border-radius:15px;background:var(--navy);color:white;display:grid;place-items:center;font-size:24px}
+.eyebrow{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--green);font-weight:800}
+h1{font-size:clamp(24px,4vw,34px);margin:3px 0 0;letter-spacing:-.04em}
+.tag{background:white;border:1px solid var(--line);padding:10px 14px;border-radius:999px;font-size:13px;color:var(--muted)}
+.tabs{display:flex;gap:8px;margin-bottom:22px;flex-wrap:wrap}
+.tab{border:1px solid var(--line);background:white;color:var(--navy);padding:11px 18px;border-radius:999px;font:inherit;font-weight:750;cursor:pointer}
+.tab.active{background:var(--navy);color:white;border-color:var(--navy)}
+.view{display:none}
+.view.active{display:block}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:22px}
+.stat,.panel{background:white;border:1px solid var(--line);border-radius:18px;padding:19px}
+.stat-label,.sub{color:var(--muted);font-size:13px}
+.stat-value{font-size:27px;font-weight:800;margin-top:7px}
+.stat-note{font-size:12px;color:var(--muted);margin-top:5px}
+.layout{display:grid;grid-template-columns:320px 1fr;gap:18px;align-items:start}
+.layout.wide{grid-template-columns:400px 1fr}
+.panel h2{font-size:18px;margin:0 0 5px}
+.sub{line-height:1.5;margin:0 0 18px}
+.field{display:flex;flex-direction:column;gap:7px;margin:14px 0}
+.field label{font-size:13px;font-weight:700}
+.field input,.field select,.field textarea,.search{width:100%;padding:12px 13px;border:1px solid #d9e0d9;border-radius:11px;font:inherit;background:white}
+.field textarea{resize:vertical;min-height:62px}
+.hint{font-size:12px;color:var(--muted);line-height:1.45}
+.btn{border:0;border-radius:11px;padding:12px 15px;font:inherit;font-weight:750;cursor:pointer}
+.primary{background:var(--green);color:white}
+.secondary{background:var(--mint);color:var(--navy)}
+.ghost{background:white;border:1px solid var(--line);color:var(--navy)}
+.danger{color:var(--red);background:#fff1ef}
+.full{width:100%}
+.table-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+.search{max-width:210px;padding:10px 12px}
+.customer-list{display:flex;flex-direction:column;gap:10px}
+.customer{border:1px solid var(--line);border-radius:15px;padding:15px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center}
+.customer.ready{border-color:#e5c875;background:#fffdf5}
+.customer-name{font-weight:800;font-size:15px;overflow-wrap:anywhere}
+.customer-meta{color:var(--muted);font-size:12px;margin-top:4px;line-height:1.5}
+.money{font-size:19px;font-weight:850}
+.progress{height:6px;background:#edf0eb;border-radius:99px;overflow:hidden;margin:11px 0 7px}
+.progress span{height:100%;display:block;background:var(--green)}
+.progress-row{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--muted)}
+.customer-right{text-align:right;min-width:120px}
+.stars{font-size:12px;font-weight:800;color:#956a12;background:#fff0c7;padding:6px 9px;border-radius:99px;display:inline-block;margin-bottom:8px}
+.customer-buttons{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:10px}
+.small{font-size:12px;padding:8px 10px}
+.empty{text-align:center;padding:38px 12px;color:var(--muted);border:1px dashed #d9e0d9;border-radius:14px}
+.footnote{font-size:12px;line-height:1.55;color:var(--muted);margin-top:16px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--navy);color:white;padding:12px 18px;border-radius:12px;display:none;max-width:90%;z-index:20}
+.modal-back{position:fixed;inset:0;background:#10251dcc;display:none;align-items:center;justify-content:center;padding:20px;z-index:10}
+.modal{background:white;border-radius:20px;padding:24px;max-width:420px;width:100%}
+.modal p{color:var(--muted);line-height:1.5}
+.modal-actions{display:flex;gap:8px;margin-top:20px}
+.modal-actions .btn{flex:1}
+
+/* Thực đơn */
+.menu-row{border:1px solid var(--line);border-radius:15px;padding:14px 15px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.menu-name{font-weight:800;overflow-wrap:anywhere}
+.menu-price{color:var(--green);font-weight:850;margin-top:3px}
+
+/* Đơn hàng */
+.add-line{display:grid;grid-template-columns:1fr 78px auto;gap:8px;align-items:end}
+.add-line input,.add-line select{width:100%;padding:12px 13px;border:1px solid #d9e0d9;border-radius:11px;font:inherit;background:white}
+.lines{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.line{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#f6f9f6;border-radius:10px;padding:9px 11px;font-size:13px}
+.line b{font-weight:800}
+.line button{border:0;background:none;color:var(--red);font-size:16px;cursor:pointer;padding:2px 6px}
+.total-box{background:var(--mint);border-radius:14px;padding:14px 16px;margin:16px 0}
+.total-row{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin:3px 0}
+.total-final{display:flex;justify-content:space-between;align-items:center;margin-top:9px;padding-top:9px;border-top:1px solid #cfe5d6;font-weight:850;color:var(--navy)}
+.total-final span:last-child{font-size:22px}
+.order{border:1px solid var(--line);border-radius:15px;padding:15px}
+.order-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.order-items{margin:10px 0;padding:10px 12px;background:#f6f9f6;border-radius:10px;font-size:13px;line-height:1.6}
+.badge{display:inline-block;font-size:11px;font-weight:800;padding:3px 8px;border-radius:99px;background:#fff0c7;color:#956a12;margin-left:6px;vertical-align:middle}
+@media(max-width:820px){.layout,.layout.wide{grid-template-columns:1fr}.stats{gap:8px}.stat{padding:14px}.stat-value{font-size:22px}.top{align-items:flex-start;flex-direction:column}.panel{padding:17px}}
+@media(max-width:480px){.stats{grid-template-columns:1fr}.stat{display:flex;justify-content:space-between;align-items:center;gap:12px}.stat-note{display:none}.customer{grid-template-columns:1fr}.customer-right{text-align:left}.customer-buttons{justify-content:flex-start}.table-head{align-items:flex-start;flex-direction:column}.search{max-width:none}.add-line{grid-template-columns:1fr 70px}.add-line .btn{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="logo">✦</div>
+      <div><div class="eyebrow">Customer rewards</div><h1>Sổ tích điểm khách hàng</h1></div>
+    </div>
+    <div class="tag">⭐ 500.000đ = 1 lượt đổi quà</div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="customers">👥 Khách hàng</button>
+    <button class="tab" data-tab="menu">🍽️ Thực đơn</button>
+    <button class="tab" data-tab="orders">🧾 Đơn hàng</button>
+  </nav>
+
+  <!-- ========== TAB KHÁCH HÀNG ========== -->
+  <div class="view active" id="view-customers">
+    <section class="stats">
+      <div class="stat"><div><div class="stat-label">Tổng khách hàng</div><div class="stat-note">Đã lưu trên thiết bị</div></div><div class="stat-value" id="totalCustomers">0</div></div>
+      <div class="stat"><div><div class="stat-label">Khách chờ đổi quà</div><div class="stat-note">Đủ điều kiện nhận quà</div></div><div class="stat-value" id="readyCustomers">0</div></div>
+      <div class="stat"><div><div class="stat-label">Tổng sao đang có</div><div class="stat-note">Theo tiền tích lũy</div></div><div class="stat-value" id="totalStars">0 ⭐</div></div>
+    </section>
+
+    <main class="layout">
+      <section class="panel">
+        <h2>Thêm khách hàng</h2>
+        <p class="sub">Tạo hồ sơ một lần, sau đó cộng tiền mỗi lần khách mua.</p>
+        <form id="addForm">
+          <div class="field">
+            <label for="customerName">Tên khách hàng</label>
+            <input id="customerName" placeholder="Ví dụ: Nguyễn An" maxlength="100" required>
+          </div>
+          <div class="field">
+            <label for="initialAmount">Tiền tích lũy ban đầu (đ)</label>
+            <input id="initialAmount" type="number" min="0" step="1000" value="0">
+          </div>
+          <button class="btn primary full" type="submit">＋ Thêm khách hàng</button>
+        </form>
+
+        <div class="footnote">Dữ liệu lưu trên trình duyệt của thiết bị này. Hãy xuất bản sao lưu định kỳ để tránh mất dữ liệu.</div>
+        <hr style="border:0;border-top:1px solid var(--line);margin:20px 0">
+        <h2>Sao lưu dữ liệu</h2>
+        <p class="sub">Lưu khách hàng, thực đơn và đơn hàng thành 1 file hoặc khôi phục từ file đã lưu.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn secondary" id="exportBtn" type="button">Xuất JSON</button>
+          <button class="btn ghost" id="importBtn" type="button">Nhập bản sao lưu</button>
+          <input id="importFile" type="file" accept=".json,application/json" hidden>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="table-head">
+          <div><h2>Danh sách khách hàng</h2><p class="sub" style="margin:5px 0 0">Cộng tiền mua và xác nhận đổi quà tại đây.</p></div>
+          <input id="search" class="search" placeholder="Tìm tên khách..." aria-label="Tìm tên khách">
+        </div>
+        <div id="customerList" class="customer-list"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ========== TAB THỰC ĐƠN ========== -->
+  <div class="view" id="view-menu">
+    <main class="layout">
+      <section class="panel">
+        <h2>Thêm món vào thực đơn</h2>
+        <p class="sub">Nhập tên món và giá. Món trong thực đơn sẽ được chọn nhanh khi lưu đơn.</p>
+        <form id="menuForm">
+          <div class="field">
+            <label for="menuName">Tên món</label>
+            <input id="menuName" placeholder="Ví dụ: Cà phê sữa" maxlength="100" required>
+          </div>
+          <div class="field">
+            <label for="menuPrice">Giá món (đ)</label>
+            <input id="menuPrice" type="number" min="0" step="1000" placeholder="Ví dụ: 25000" required>
+          </div>
+          <button class="btn primary full" type="submit">＋ Thêm món</button>
+        </form>
+      </section>
+      <section class="panel">
+        <div class="table-head">
+          <div><h2>Thực đơn</h2><p class="sub" style="margin:5px 0 0" id="menuCount">0 món</p></div>
+          <input id="menuSearch" class="search" placeholder="Tìm món..." aria-label="Tìm món">
+        </div>
+        <div id="menuList" class="customer-list"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ========== TAB ĐƠN HÀNG ========== -->
+  <div class="view" id="view-orders">
+    <main class="layout wide">
+      <section class="panel">
+        <h2>Lưu đơn mới</h2>
+        <p class="sub">Chọn món trong thực đơn hoặc nhập tiền custom cho món ngoài thực đơn.</p>
+        <form id="orderForm">
+          <div class="field">
+            <label for="orderName">Tên khách</label>
+            <input id="orderName" list="customerNames" placeholder="Gõ tên hoặc chọn khách đã lưu" maxlength="100" required>
+            <datalist id="customerNames"></datalist>
+          </div>
+          <div class="field">
+            <label for="orderPhone">Số điện thoại</label>
+            <input id="orderPhone" type="tel" inputmode="tel" placeholder="09xx xxx xxx" maxlength="20">
+          </div>
+          <div class="field">
+            <label for="orderAddress">Địa chỉ</label>
+            <textarea id="orderAddress" placeholder="Số nhà, đường, phường, quận..." maxlength="300"></textarea>
+          </div>
+
+          <div class="field">
+            <label>Món trong thực đơn</label>
+            <div class="add-line">
+              <select id="lineMenu" aria-label="Chọn món"></select>
+              <input id="lineQty" type="number" min="1" step="1" value="1" aria-label="Số lượng">
+              <button class="btn secondary" type="button" id="addLineBtn">＋ Thêm</button>
+            </div>
+            <div class="lines" id="orderLines"></div>
+          </div>
+
+          <div class="field">
+            <label for="orderCustom">Thành tiền custom (đ) — món ngoài thực đơn</label>
+            <input id="orderCustom" type="number" min="0" step="1000" placeholder="Để trống nếu dùng tiền món">
+            <div class="hint">Nếu nhập số này, tổng đơn sẽ lấy theo tiền custom thay cho (tiền món × số lượng).</div>
+          </div>
+          <div class="field">
+            <label for="orderNote">Ghi chú món custom</label>
+            <input id="orderNote" placeholder="Ví dụ: Bánh kem theo yêu cầu" maxlength="200">
+          </div>
+
+          <label style="display:flex;gap:9px;align-items:flex-start;font-size:13px;line-height:1.45;margin:6px 0 0;cursor:pointer">
+            <input type="checkbox" id="orderEarn" checked style="margin-top:3px">
+            <span><b>Cộng vào sổ tích điểm</b><br><span class="hint">Tự cộng tổng đơn vào khách trùng tên; nếu chưa có sẽ tự tạo khách mới.</span></span>
+          </label>
+
+          <div class="total-box">
+            <div class="total-row"><span>Tiền món × số lượng</span><span id="sumItems">0đ</span></div>
+            <div class="total-row"><span>Tiền custom</span><span id="sumCustom">—</span></div>
+            <div class="total-final"><span>Tổng đơn</span><span id="sumTotal">0đ</span></div>
+          </div>
+          <button class="btn primary full" type="submit">💾 Lưu đơn</button>
+        </form>
+      </section>
+
+      <section class="panel">
+        <div class="table-head">
+          <div><h2>Đơn đã lưu</h2><p class="sub" style="margin:5px 0 0" id="orderCount">0 đơn</p></div>
+          <input id="orderSearch" class="search" placeholder="Tìm tên / sđt..." aria-label="Tìm đơn">
+        </div>
+        <button class="btn secondary full" type="button" id="earnAllBtn" onclick="earnAllPending()" style="margin-bottom:12px;display:none"></button>
+        <div id="orderList" class="customer-list"></div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+<div class="modal-back" id="modalBack">
+  <div class="modal">
+    <h2 id="modalTitle">Xác nhận đổi quà</h2>
+    <p id="modalText"></p>
+    <div class="modal-actions">
+      <button class="btn ghost" id="cancelModal">Để sau</button>
+      <button class="btn primary" id="confirmModal">Xác nhận đổi quà</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const KEY = 'so-tich-diem-khach-hang-v1';
+const MENU_KEY = 'so-tich-diem-thuc-don-v1';
+const ORDER_KEY = 'so-tich-diem-don-hang-v1';
+const THRESHOLD = 500000;
+
+let customers = [];
+let menu = [];
+let orders = [];
+let draftLines = []; // món đang chọn cho đơn mới
+let pendingRedeemId = null;
+
+function load(key) {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) || '[]');
+    return Array.isArray(v) ? v : [];
+  } catch { return []; }
+}
+customers = load(KEY);
+menu = load(MENU_KEY);
+orders = load(ORDER_KEY);
+
+const $ = id => document.getElementById(id);
+const newId = () => crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random());
+
+const money = n => new Intl.NumberFormat('vi-VN', {
+  style: 'currency', currency: 'VND', maximumFractionDigits: 0
+}).format(n || 0);
+
+const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({
+  '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+}[c]));
+
+function save() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(customers));
+    localStorage.setItem(MENU_KEY, JSON.stringify(menu));
+    localStorage.setItem(ORDER_KEY, JSON.stringify(orders));
+  } catch {
+    notify('Không lưu được dữ liệu vào trình duyệt.');
+  }
+  renderAll();
+}
+
+function notify(message) {
+  const toast = $('toast');
+  toast.textContent = message;
+  toast.style.display = 'block';
+  clearTimeout(notify.timer);
+  notify.timer = setTimeout(() => toast.style.display = 'none', 2800);
+}
+
+function normalize(customer) {
+  customer.balance = Math.max(0, Math.floor(Number(customer.balance) || 0));
+  customer.pending = Math.max(0, Math.floor(Number(customer.pending) || 0));
+  return customer;
+}
+
+/* ---------- Tabs ---------- */
+document.querySelectorAll('.tab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    $('view-' + btn.dataset.tab).classList.add('active');
+    try { localStorage.setItem('so-tich-diem-tab', btn.dataset.tab); } catch {}
+  });
+});
+try {
+  const t = localStorage.getItem('so-tich-diem-tab');
+  if (t && document.querySelector(`.tab[data-tab="${t}"]`)) document.querySelector(`.tab[data-tab="${t}"]`).click();
+} catch {}
+
+/* ---------- Khách hàng ---------- */
+function render() {
+  customers = customers.map(normalize);
+
+  $('totalCustomers').textContent = customers.length;
+  $('readyCustomers').textContent = customers.filter(c => c.pending > 0).length;
+  $('totalStars').textContent =
+    customers.reduce((sum, c) => sum + Math.floor(c.balance / THRESHOLD), 0) + ' ⭐';
+
+  const query = $('search').value.trim().toLocaleLowerCase('vi');
+  const filtered = customers.filter(c => c.name.toLocaleLowerCase('vi').includes(query));
+
+  if (!filtered.length) {
+    $('customerList').innerHTML = `
+      <div class="empty">
+        <div style="font-size:30px;margin-bottom:8px">👋</div>
+        <strong>${customers.length ? 'Không tìm thấy khách hàng' : 'Chưa có khách hàng nào'}</strong>
+        <div style="font-size:13px;margin-top:6px">
+          ${customers.length ? 'Thử tìm bằng tên khác.' : 'Thêm khách hàng để bắt đầu.'}
+        </div>
+      </div>`;
+    return;
+  }
+
+  $('customerList').innerHTML = filtered.map(c => {
+    const remainder = c.balance;
+    const isReady = c.pending > 0;
+    const percent = Math.min(100, remainder / THRESHOLD * 100);
+
+    return `
+      <article class="customer ${isReady ? 'ready' : ''}">
+        <div>
+          <div class="customer-name">${escapeHtml(c.name)}</div>
+          <div class="customer-meta">
+            ${isReady
+              ? `🎁 Đang chờ đổi ${c.pending} lượt quà`
+              : `Còn ${money(THRESHOLD - remainder)} để đạt sao tiếp theo`}
+          </div>
+          <div class="progress"><span style="width:${percent}%"></span></div>
+          <div class="progress-row">
+            <span>${money(remainder)} / ${money(THRESHOLD)}</span>
+            <span>${Math.floor(percent)}%</span>
+          </div>
+        </div>
+        <div class="customer-right">
+          ${isReady
+            ? `<div class="stars">✓ ĐỦ ĐIỀU KIỆN${c.pending > 1 ? ' · ' + c.pending + ' LƯỢT' : ''}</div>`
+            : `<div class="money">${money(c.balance)}</div><div class="customer-meta">Tiền tích lũy</div>`}
+          <div class="customer-buttons">
+            ${isReady ? `<button class="btn primary small" onclick="openRedeem('${c.id}')">Đổi quà</button>` : ''}
+            <button class="btn secondary small" onclick="openAddMoney('${c.id}')">＋ Cộng tiền</button>
+            <button class="btn ghost small" onclick="renameCustomer('${c.id}')">Sửa tên</button>
+            <button class="btn danger small" onclick="deleteCustomer('${c.id}')">Xóa</button>
+          </div>
+        </div>
+      </article>`;
+  }).join('');
+}
+
+function addRewardsFromAmount(customer) {
+  while (customer.balance >= THRESHOLD) {
+    customer.balance -= THRESHOLD;
+    customer.pending++;
+  }
+}
+
+$('addForm').addEventListener('submit', event => {
+  event.preventDefault();
+
+  const name = $('customerName').value.trim();
+  const amount = Number($('initialAmount').value || 0);
+
+  if (!name) return;
+  if (!Number.isFinite(amount) || amount < 0) {
+    notify('Vui lòng nhập số tiền hợp lệ.');
+    return;
+  }
+
+  const customer = { id: newId(), name, balance: Math.floor(amount), pending: 0 };
+
+  addRewardsFromAmount(customer);
+  customers.unshift(customer);
+  save();
+
+  $('customerName').value = '';
+  $('initialAmount').value = '0';
+  notify(customer.pending
+    ? `Khách đủ điều kiện đổi ${customer.pending} lượt quà.`
+    : 'Đã thêm khách hàng.');
+});
+
+function openAddMoney(id) {
+  const customer = customers.find(c => c.id === id);
+  if (!customer) return;
+
+  const raw = prompt('Nhập số tiền MUA THÊM của ' + customer.name + ' (VNĐ):', '');
+  if (raw === null) return;
+
+  const amount = Number(raw);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    notify('Số tiền phải lớn hơn 0.');
+    return;
+  }
+
+  customer.balance += Math.floor(amount);
+  addRewardsFromAmount(customer);
+  save();
+
+  notify(customer.pending
+    ? `Khách đủ điều kiện đổi ${customer.pending} lượt quà.`
+    : 'Đã cộng tiền mua hàng.');
+}
+
+function openRedeem(id) {
+  const customer = customers.find(c => c.id === id);
+  if (!customer || customer.pending < 1) return;
+
+  pendingRedeemId = id;
+  $('modalTitle').textContent = 'Xác nhận đổi quà';
+  $('modalText').textContent =
+    `Xác nhận khách ${customer.name} đã nhận ${customer.pending} lượt quà? ` +
+    'Tiền dư sẽ được giữ lại để tích tiếp.';
+  $('modalBack').style.display = 'flex';
+}
+
+$('cancelModal').onclick = () => {
+  $('modalBack').style.display = 'none';
+  pendingRedeemId = null;
+};
+
+$('confirmModal').onclick = () => {
+  const customer = customers.find(c => c.id === pendingRedeemId);
+  if (!customer) return;
+
+  const count = customer.pending;
+  customer.pending = 0;
+
+  $('modalBack').style.display = 'none';
+  pendingRedeemId = null;
+
+  save();
+  notify(`Đã xác nhận đổi ${count} lượt quà. Tiền dư được giữ nguyên.`);
+};
+
+function renameCustomer(id) {
+  const customer = customers.find(c => c.id === id);
+  if (!customer) return;
+
+  const name = prompt('Sửa tên khách hàng:', customer.name);
+  if (name === null) return;
+  if (!name.trim()) {
+    notify('Tên khách không được để trống.');
+    return;
+  }
+
+  customer.name = name.trim();
+  save();
+  notify('Đã cập nhật tên khách.');
+}
+
+function deleteCustomer(id) {
+  const customer = customers.find(c => c.id === id);
+  if (!customer) return;
+
+  if (!confirm(`Bạn có chắc muốn xóa khách ${customer.name}?`)) return;
+
+  customers = customers.filter(c => c.id !== id);
+  save();
+  notify('Đã xóa khách hàng.');
+}
+
+$('search').addEventListener('input', render);
+
+/* ---------- Thực đơn ---------- */
+function renderMenu() {
+  $('menuCount').textContent = menu.length + ' món';
+  const q = $('menuSearch').value.trim().toLocaleLowerCase('vi');
+  const list = menu.filter(m => m.name.toLocaleLowerCase('vi').includes(q));
+
+  if (!list.length) {
+    $('menuList').innerHTML = `
+      <div class="empty">
+        <div style="font-size:30px;margin-bottom:8px">🍽️</div>
+        <strong>${menu.length ? 'Không tìm thấy món' : 'Thực đơn đang trống'}</strong>
+        <div style="font-size:13px;margin-top:6px">${menu.length ? 'Thử tìm bằng tên khác.' : 'Thêm món đầu tiên ở bên trái.'}</div>
+      </div>`;
+    return;
+  }
+
+  $('menuList').innerHTML = list.map(m => `
+    <article class="menu-row">
+      <div>
+        <div class="menu-name">${escapeHtml(m.name)}</div>
+        <div class="menu-price">${money(m.price)}</div>
+      </div>
+      <div class="customer-buttons" style="margin:0">
+        <button class="btn ghost small" onclick="editMenuItem('${m.id}')">Sửa</button>
+        <button class="btn danger small" onclick="deleteMenuItem('${m.id}')">Xóa</button>
+      </div>
+    </article>`).join('');
+}
+
+$('menuForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = $('menuName').value.trim();
+  const price = Math.floor(Number($('menuPrice').value));
+  if (!name) return;
+  if (!Number.isFinite(price) || price < 0) { notify('Giá món không hợp lệ.'); return; }
+
+  menu.push({ id: newId(), name, price });
+  menu.sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  save();
+  $('menuName').value = '';
+  $('menuPrice').value = '';
+  $('menuName').focus();
+  notify('Đã thêm món vào thực đơn.');
+});
+
+function editMenuItem(id) {
+  const item = menu.find(m => m.id === id);
+  if (!item) return;
+  const name = prompt('Tên món:', item.name);
+  if (name === null) return;
+  if (!name.trim()) { notify('Tên món không được để trống.'); return; }
+  const rawPrice = prompt('Giá món (đ):', item.price);
+  if (rawPrice === null) return;
+  const price = Math.floor(Number(rawPrice));
+  if (!Number.isFinite(price) || price < 0) { notify('Giá món không hợp lệ.'); return; }
+
+  item.name = name.trim();
+  item.price = price;
+  menu.sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  save();
+  notify('Đã cập nhật món. Đơn cũ vẫn giữ giá cũ.');
+}
+
+function deleteMenuItem(id) {
+  const item = menu.find(m => m.id === id);
+  if (!item) return;
+  if (!confirm(`Xóa món "${item.name}" khỏi thực đơn? Đơn đã lưu không bị ảnh hưởng.`)) return;
+  menu = menu.filter(m => m.id !== id);
+  save();
+  notify('Đã xóa món.');
+}
+
+$('menuSearch').addEventListener('input', renderMenu);
+
+/* ---------- Đơn hàng ---------- */
+function renderMenuSelect() {
+  const sel = $('lineMenu');
+  const current = sel.value;
+  if (!menu.length) {
+    sel.innerHTML = '<option value="">(Thực đơn trống)</option>';
+    sel.disabled = true;
+    $('addLineBtn').disabled = true;
+    return;
+  }
+  sel.disabled = false;
+  $('addLineBtn').disabled = false;
+  sel.innerHTML = menu.map(m =>
+    `<option value="${m.id}">${escapeHtml(m.name)} — ${money(m.price)}</option>`).join('');
+  if (menu.some(m => m.id === current)) sel.value = current;
+}
+
+function renderCustomerNames() {
+  $('customerNames').innerHTML = customers.map(c => `<option value="${escapeHtml(c.name)}">`).join('');
+}
+
+const itemsTotalOf = lines => lines.reduce((s, l) => s + l.price * l.qty, 0);
+
+function renderDraft() {
+  if (!draftLines.length) {
+    $('orderLines').innerHTML = '';
+  } else {
+    $('orderLines').innerHTML = draftLines.map((l, i) => `
+      <div class="line">
+        <span><b>${escapeHtml(l.name)}</b> · ${money(l.price)} × ${l.qty}</span>
+        <span>${money(l.price * l.qty)}
+          <button type="button" onclick="removeLine(${i})" aria-label="Xóa món">✕</button>
+        </span>
+      </div>`).join('');
+  }
+  updateTotals();
+}
+
+function currentCustom() {
+  const v = Math.floor(Number($('orderCustom').value));
+  return Number.isFinite(v) && v > 0 ? v : 0;
+}
+
+function updateTotals() {
+  const items = itemsTotalOf(draftLines);
+  const custom = currentCustom();
+  $('sumItems').textContent = money(items);
+  $('sumCustom').textContent = custom ? money(custom) : '—';
+  $('sumTotal').textContent = money(custom || items);
+}
+
+$('addLineBtn').onclick = () => {
+  const item = menu.find(m => m.id === $('lineMenu').value);
+  const qty = Math.floor(Number($('lineQty').value));
+  if (!item) { notify('Hãy chọn món.'); return; }
+  if (!Number.isFinite(qty) || qty < 1) { notify('Số lượng phải từ 1 trở lên.'); return; }
+
+  const existing = draftLines.find(l => l.menuId === item.id);
+  if (existing) existing.qty += qty;
+  else draftLines.push({ menuId: item.id, name: item.name, price: item.price, qty });
+
+  $('lineQty').value = 1;
+  renderDraft();
+};
+
+function removeLine(i) {
+  draftLines.splice(i, 1);
+  renderDraft();
+}
+
+$('orderCustom').addEventListener('input', updateTotals);
+
+// Cộng tổng đơn vào khách trùng tên (tạo mới nếu chưa có)
+function earnPoints(order) {
+  const key = order.name.trim().toLocaleLowerCase('vi');
+  let customer = customers.find(c => c.name.trim().toLocaleLowerCase('vi') === key);
+  let created = false;
+  if (!customer) {
+    customer = { id: newId(), name: order.name.trim(), balance: 0, pending: 0 };
+    customers.unshift(customer);
+    created = true;
+  }
+  customer.balance += order.total;
+  addRewardsFromAmount(customer);
+  order.customerId = customer.id;
+  order.pointsAdded = order.total;
+  return { customer, created };
+}
+
+function earnOne(id) {
+  const o = orders.find(x => x.id === id);
+  if (!o || o.pointsAdded || !(o.total > 0)) return;
+  const r = earnPoints(o);
+  save();
+  notify((r.created ? 'Đã tạo khách mới và cộng ' : 'Đã cộng ') + money(o.total) + ' cho ' + r.customer.name);
+}
+
+function earnAllPending() {
+  const todo = orders.filter(o => !o.pointsAdded && o.total > 0);
+  if (!todo.length) { notify('Không có đơn nào chưa tích điểm.'); return; }
+  if (!confirm(`Cộng điểm cho ${todo.length} đơn chưa tích điểm (tổng ${money(todo.reduce((s, o) => s + o.total, 0))}) vào sổ khách hàng?`)) return;
+  todo.slice().reverse().forEach(o => earnPoints(o));
+  save();
+  notify(`Đã tích điểm cho ${todo.length} đơn.`);
+}
+
+$('orderForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = $('orderName').value.trim();
+  if (!name) { notify('Vui lòng nhập tên khách.'); return; }
+
+  const custom = currentCustom();
+  const itemsTotal = itemsTotalOf(draftLines);
+  if (!draftLines.length && !custom) {
+    notify('Hãy chọn món hoặc nhập thành tiền custom.');
+    return;
+  }
+
+  const order = {
+    id: newId(),
+    createdAt: new Date().toISOString(),
+    name,
+    phone: $('orderPhone').value.trim(),
+    address: $('orderAddress').value.trim(),
+    items: draftLines.map(l => ({ name: l.name, price: l.price, qty: l.qty })),
+    itemsTotal,
+    custom,
+    customNote: $('orderNote').value.trim(),
+    total: custom || itemsTotal
+  };
+
+  let note = '';
+  if ($('orderEarn').checked && order.total > 0) {
+    const r = earnPoints(order);
+    note = (r.created ? ' · Đã tạo khách mới và cộng điểm' : ' · Đã cộng điểm')
+      + (r.customer.pending ? ` · Khách đủ điều kiện đổi ${r.customer.pending} lượt quà!` : '');
+  }
+
+  orders.unshift(order);
+  draftLines = [];
+  save();
+
+  $('orderForm').reset();
+  $('lineQty').value = 1;
+  renderDraft();
+  notify('Đã lưu đơn: ' + money(order.total) + note);
+});
+
+function renderOrders() {
+  $('orderCount').textContent = orders.length + ' đơn';
+  const pendingPts = orders.filter(o => !o.pointsAdded && o.total > 0);
+  const earnBtn = $('earnAllBtn');
+  earnBtn.style.display = pendingPts.length ? 'block' : 'none';
+  earnBtn.textContent = `⭐ Tích điểm ${pendingPts.length} đơn chưa tích (${money(pendingPts.reduce((s, o) => s + o.total, 0))})`;
+  const q = $('orderSearch').value.trim().toLocaleLowerCase('vi');
+  const list = orders.filter(o =>
+    o.name.toLocaleLowerCase('vi').includes(q) || String(o.phone || '').includes(q));
+
+  if (!list.length) {
+    $('orderList').innerHTML = `
+      <div class="empty">
+        <div style="font-size:30px;margin-bottom:8px">🧾</div>
+        <strong>${orders.length ? 'Không tìm thấy đơn' : 'Chưa có đơn nào'}</strong>
+        <div style="font-size:13px;margin-top:6px">${orders.length ? 'Thử tìm bằng tên hoặc sđt khác.' : 'Lưu đơn đầu tiên ở bên trái.'}</div>
+      </div>`;
+    return;
+  }
+
+  $('orderList').innerHTML = list.map(o => {
+    const date = new Date(o.createdAt).toLocaleString('vi-VN');
+    const itemsHtml = (o.items || []).map(l =>
+      `• ${escapeHtml(l.name)} × ${l.qty} = ${money(l.price * l.qty)}`).join('<br>');
+    const customHtml = o.custom
+      ? `<br>★ Custom${o.customNote ? ' (' + escapeHtml(o.customNote) + ')' : ''}: ${money(o.custom)}`
+      : '';
+    return `
+      <article class="order">
+        <div class="order-top">
+          <div>
+            <div class="customer-name">${escapeHtml(o.name)}${o.custom ? '<span class="badge">TIỀN CUSTOM</span>' : ''}${o.pointsAdded ? '<span class="badge" style="background:#e8f5ed;color:#237a57">⭐ ĐÃ TÍCH ĐIỂM</span>' : ''}</div>
+            <div class="customer-meta">
+              ${o.phone ? '📞 ' + escapeHtml(o.phone) + '<br>' : ''}
+              ${o.address ? '📍 ' + escapeHtml(o.address) + '<br>' : ''}
+              🕒 ${date}
+            </div>
+          </div>
+          <div class="money">${money(o.total)}</div>
+        </div>
+        <div class="order-items">${itemsHtml}${customHtml}${o.custom && o.itemsTotal ? `<br><span style="color:var(--muted)">(Tiền món ${money(o.itemsTotal)} không tính vì đã nhập custom)</span>` : ''}</div>
+        <div class="customer-buttons" style="margin:0">
+          ${!o.pointsAdded && o.total > 0 ? `<button class="btn primary small" onclick="earnOne('${o.id}')">⭐ Tích điểm đơn này</button>` : ''}
+          <button class="btn danger small" onclick="deleteOrder('${o.id}')">Xóa đơn</button>
+        </div>
+      </article>`;
+  }).join('');
+}
+
+function deleteOrder(id) {
+  const o = orders.find(x => x.id === id);
+  if (!o) return;
+  if (!confirm(`Xóa đơn của ${o.name} (${money(o.total)})?`)) return;
+
+  let reverted = false;
+  const customer = o.pointsAdded && customers.find(c => c.id === o.customerId);
+  if (customer && confirm(`Đơn này đã được cộng ${money(o.pointsAdded)} vào sổ tích điểm. Trừ lại số tiền này khỏi ${customer.name}?`)) {
+    const total = Math.max(0, customer.pending * THRESHOLD + customer.balance - o.pointsAdded);
+    customer.pending = Math.floor(total / THRESHOLD);
+    customer.balance = total % THRESHOLD;
+    reverted = true;
+  }
+
+  orders = orders.filter(x => x.id !== id);
+  save();
+  notify(reverted ? 'Đã xóa đơn và trừ lại điểm.' : 'Đã xóa đơn.');
+}
+
+$('orderSearch').addEventListener('input', renderOrders);
+
+/* ---------- Sao lưu ---------- */
+$('exportBtn').onclick = () => {
+  const data = {
+    version: 2,
+    exportedAt: new Date().toISOString(),
+    customers,
+    menu,
+    orders
+  };
+
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'sao-luu-tich-diem.json';
+  link.click();
+  URL.revokeObjectURL(url);
+
+  notify('Đã xuất bản sao lưu.');
+};
+
+$('importBtn').onclick = () => $('importFile').click();
+
+$('importFile').onchange = async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  try {
+    const parsed = JSON.parse(await file.text());
+    const incoming = Array.isArray(parsed) ? parsed : parsed.customers;
+    if (!Array.isArray(incoming)) throw new Error('Invalid file');
+
+    const hasExtra = !Array.isArray(parsed) && (Array.isArray(parsed.menu) || Array.isArray(parsed.orders));
+    const msg = hasExtra
+      ? 'Nhập bản sao lưu sẽ thay thế khách hàng, thực đơn và đơn hàng hiện tại. Bạn có muốn tiếp tục?'
+      : 'File này chỉ có khách hàng. Danh sách khách sẽ bị thay thế, thực đơn và đơn hàng giữ nguyên. Tiếp tục?';
+    if (!confirm(msg)) return;
+
+    customers = incoming
+      .filter(c => c && typeof c.name === 'string')
+      .map(c => ({
+        id: String(c.id || newId()),
+        name: c.name,
+        balance: Math.max(0, Math.floor(Number(c.balance) || 0)),
+        pending: Math.max(0, Math.floor(Number(c.pending) || 0))
+      }));
+
+    if (Array.isArray(parsed.menu)) {
+      menu = parsed.menu
+        .filter(m => m && typeof m.name === 'string')
+        .map(m => ({
+          id: String(m.id || newId()),
+          name: m.name,
+          price: Math.max(0, Math.floor(Number(m.price) || 0))
+        }));
+    }
+
+    if (Array.isArray(parsed.orders)) {
+      orders = parsed.orders
+        .filter(o => o && typeof o.name === 'string')
+        .map(o => {
+          const items = (Array.isArray(o.items) ? o.items : [])
+            .filter(l => l && typeof l.name === 'string')
+            .map(l => ({
+              name: l.name,
+              price: Math.max(0, Math.floor(Number(l.price) || 0)),
+              qty: Math.max(1, Math.floor(Number(l.qty) || 1))
+            }));
+          const itemsTotal = itemsTotalOf(items);
+          const custom = Math.max(0, Math.floor(Number(o.custom) || 0));
+          return {
+            id: String(o.id || newId()),
+            createdAt: o.createdAt || new Date().toISOString(),
+            name: o.name,
+            phone: String(o.phone || ''),
+            address: String(o.address || ''),
+            items,
+            itemsTotal,
+            custom,
+            customNote: String(o.customNote || ''),
+            total: custom || itemsTotal,
+            customerId: o.customerId ? String(o.customerId) : '',
+            pointsAdded: Math.max(0, Math.floor(Number(o.pointsAdded) || 0))
+          };
+        });
+    }
+
+    draftLines = [];
+    save();
+    renderDraft();
+    notify('Đã nhập bản sao lưu.');
+  } catch {
+    notify('File không hợp lệ. Hãy chọn file JSON đã xuất từ app.');
+  } finally {
+    event.target.value = '';
+  }
+};
+
+function renderAll() {
+  render();
+  renderMenu();
+  renderMenuSelect();
+  renderCustomerNames();
+  renderOrders();
+  draftLines = draftLines.filter(l => l && l.qty > 0);
+  updateTotals();
+}
+
+renderAll();
+renderDraft();
+</script>
+</body>
+</html>

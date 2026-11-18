@@ -1,0 +1,65 @@
+import 'server-only';
+import mysql, { type Pool, type PoolConnection, type RowDataPacket, type ResultSetHeader } from 'mysql2/promise';
+
+export const TIMEZONE = process.env.DB_TIMEZONE || '+07:00';
+
+declare global {
+  // Giữ 1 pool duy nhất khi hot-reload (dev) và giữa các lần gọi trong cùng 1 function (Netlify)
+  var __miuPool: Pool | undefined;
+}
+
+function createPool(): Pool {
+  const pool = mysql.createPool({
+    host: process.env.DB_HOST || '127.0.0.1',
+    port: Number(process.env.DB_PORT || 3306),
+    user: process.env.DB_USER || 'root',
+    password: process.env.DB_PASSWORD || '',
+    database: process.env.DB_NAME || 'miunyum',
+    // Serverless: mỗi instance chỉ cần vài kết nối
+    connectionLimit: Number(process.env.DB_POOL_SIZE || 3),
+    maxIdle: 1,
+    idleTimeout: 30_000,
+    enableKeepAlive: true,
+    dateStrings: true,
+    decimalNumbers: true,
+    supportBigNumbers: true,
+    charset: 'utf8mb4',
+    ssl: process.env.DB_SSL === '1' ? { rejectUnauthorized: true, minVersion: 'TLSv1.2' } : undefined,
+  });
+  pool.pool.on('connection', (conn) => {
+    conn.query(`SET time_zone = ${mysql.escape(TIMEZONE)}`);
+  });
+  return pool;
+}
+
+export function db(): Pool {
+  if (!globalThis.__miuPool) globalThis.__miuPool = createPool();
+  return globalThis.__miuPool;
+}
+
+export async function query<T extends RowDataPacket>(sql: string, params: unknown[] = []): Promise<T[]> {
+  const [rows] = await db().query<T[]>(sql, params);
+  return rows;
+}
+
+export async function execute(sql: string, params: unknown[] = []): Promise<ResultSetHeader> {
+  const [res] = await db().query<ResultSetHeader>(sql, params);
+  return res;
+}
+
+export async function transaction<T>(fn: (conn: PoolConnection) => Promise<T>): Promise<T> {
+  const conn = await db().getConnection();
+  try {
+    await conn.beginTransaction();
+    const result = await fn(conn);
+    await conn.commit();
+    return result;
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
+export type { RowDataPacket, PoolConnection };

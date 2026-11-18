@@ -50,6 +50,13 @@ export function errorResponse(err: unknown): Response {
   console.error(err);
   const dbMessage = DB_ERRORS[(err as { code?: string })?.code ?? ''];
   if (dbMessage) return NextResponse.json({ error: dbMessage }, { status: 503 });
+  const msg = err instanceof Error ? err.message : '';
+  if (/insecure transport|requires SSL|secure transport/i.test(msg)) {
+    return NextResponse.json({ error: 'MySQL yêu cầu SSL. Hãy đặt biến DB_SSL=1.' }, { status: 503 });
+  }
+  if (msg.includes('AUTH_SECRET')) {
+    return NextResponse.json({ error: 'Thiếu AUTH_SECRET (ít nhất 16 ký tự) trong biến môi trường.' }, { status: 500 });
+  }
   return NextResponse.json({ error: 'Lỗi máy chủ. Vui lòng thử lại.' }, { status: 500 });
 }
 

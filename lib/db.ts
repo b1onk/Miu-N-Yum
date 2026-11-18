@@ -7,7 +7,13 @@ export const TIMEZONE = process.env.DB_TIMEZONE || '+07:00';
 declare global {
   // Giữ 1 pool duy nhất khi hot-reload (dev) và giữa các lần gọi trong cùng 1 function (Netlify)
   var __miuPool: Pool | undefined;
+  var __miuPoolKey: string | undefined;
 }
+
+// Đổi .env khi đang chạy dev thì tạo pool mới thay vì giữ kết nối cũ
+const poolKey = () =>
+  [process.env.DB_HOST, process.env.DB_PORT, process.env.DB_USER, process.env.DB_PASSWORD,
+    process.env.DB_NAME, process.env.DB_SSL, process.env.DB_SSL_CA].join('|');
 
 function createPool(): Pool {
   const pool = mysql.createPool({
@@ -34,7 +40,12 @@ function createPool(): Pool {
 }
 
 export function db(): Pool {
-  if (!globalThis.__miuPool) globalThis.__miuPool = createPool();
+  const key = poolKey();
+  if (!globalThis.__miuPool || globalThis.__miuPoolKey !== key) {
+    globalThis.__miuPool?.end().catch(() => {});
+    globalThis.__miuPool = createPool();
+    globalThis.__miuPoolKey = key;
+  }
   return globalThis.__miuPool;
 }
 

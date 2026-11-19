@@ -3,9 +3,14 @@
 import { useState } from 'react';
 import type { RevenueReport } from '@/lib/types';
 import { DateRange } from '@/components/DateRange';
-import { Empty, dateVi, money, monthStartIso, todayIso, useApi } from '@/components/ui';
+import { Empty, useMounted, dateVi, money, monthStartIso, todayIso, useApi } from '@/components/ui';
 
-export default function ReportsPage() {
+// Trang mặc định lọc theo ngày hôm nay; HTML prerender mang ngày lúc build nên chỉ vẽ ở trình duyệt
+export default function ReportsPageGate() {
+  return useMounted() ? <ReportsPage /> : <Empty icon="⏳" title="Đang tải…" />;
+}
+
+function ReportsPage() {
   const [from, setFrom] = useState(monthStartIso);
   const [to, setTo] = useState(todayIso);
   const [hideEmpty, setHideEmpty] = useState(true);

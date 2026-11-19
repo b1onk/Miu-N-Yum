@@ -74,7 +74,21 @@ components/     Thành phần giao diện dùng chung
 lib/            Kết nối CSDL, xác thực, nghiệp vụ tích điểm, báo cáo
 db/schema.sql   Cấu trúc cơ sở dữ liệu
 scripts/        Khởi tạo CSDL và quản lý tài khoản
+mobile/         App điện thoại (React Native + Expo), dùng chung API và MySQL
 ```
+
+## App mobile (React Native)
+
+Thư mục `mobile/` là app Android/iOS viết bằng React Native (Expo). App **không** kết nối thẳng MySQL mà gọi vào API của bản web, nên dữ liệu dùng chung hoàn toàn với web. App đăng nhập bằng token (header `Authorization: Bearer`), web vẫn dùng cookie như cũ.
+
+```bash
+cd mobile
+npm install
+cp .env.example .env      # sửa EXPO_PUBLIC_API_URL thành địa chỉ máy chủ web
+npx expo start            # quét QR bằng app Expo Go trên điện thoại
+```
+
+Chạy web local cho điện thoại thật dùng: `npm run dev -- -H 0.0.0.0` rồi đặt `EXPO_PUBLIC_API_URL=http://<IP-LAN>:3000`.
 
 ---
 

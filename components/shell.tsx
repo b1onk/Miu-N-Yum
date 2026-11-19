@@ -2,14 +2,16 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { api, useUi } from './ui';
+import { api, clearApiCache, monthStartIso, prefetchApi, todayIso, useApi, useUi } from './ui';
 
+// data(): các API trang đó gọi lúc mở, để tải trước khi rê chuột / chạm vào tab
+const range = () => `from=${monthStartIso()}&to=${todayIso()}`;
 const TABS = [
-  { href: '/customers', label: '👥 Khách hàng' },
-  { href: '/menu', label: '🍽️ Thực đơn' },
-  { href: '/orders', label: '🧾 Đơn hàng' },
-  { href: '/inventory', label: '📦 Nhập kho' },
-  { href: '/reports', label: '📊 Báo cáo' },
+  { href: '/customers', label: '👥 Khách hàng', data: () => ['/api/customers'] },
+  { href: '/menu', label: '🍽️ Thực đơn', data: () => ['/api/menu'] },
+  { href: '/orders', label: '🧾 Đơn hàng', data: () => ['/api/orders', '/api/menu', '/api/customers'] },
+  { href: '/inventory', label: '📦 Nhập kho', data: () => [`/api/imports?${range()}`, '/api/ingredients'] },
+  { href: '/reports', label: '📊 Báo cáo', data: () => [`/api/reports/revenue?${range()}`] },
 ];
 
 export function Nav() {
@@ -17,14 +19,19 @@ export function Nav() {
   return (
     <nav className="tabs">
       {TABS.map((t) => (
-        <Link key={t.href} href={t.href} className={'tab' + (path.startsWith(t.href) ? ' active' : '')}>{t.label}</Link>
+        <Link key={t.href} href={t.href} className={'tab' + (path.startsWith(t.href) ? ' active' : '')}
+          onMouseEnter={() => t.data().forEach(prefetchApi)} onTouchStart={() => t.data().forEach(prefetchApi)}>
+          {t.label}
+        </Link>
       ))}
     </nav>
   );
 }
 
-export function UserMenu({ name }: { name: string }) {
+export function UserMenu() {
   const router = useRouter();
+  const me = useApi<{ username: string; name: string }>('/api/auth/me');
+  const name = me.data ? me.data.name || me.data.username : '…';
   const { form, notify } = useUi();
 
   async function changePassword() {
@@ -49,6 +56,7 @@ export function UserMenu({ name }: { name: string }) {
 
   async function logout() {
     await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    clearApiCache();
     router.replace('/login');
     router.refresh();
   }

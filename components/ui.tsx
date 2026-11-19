@@ -128,16 +128,50 @@ export function Empty({ icon, title, hint }: { icon: string; title: string; hint
   );
 }
 
+/* ---------- Cache dữ liệu phía trình duyệt ----------
+ * Quay lại trang đã xem thì hiện ngay dữ liệu cũ, đồng thời tải lại ngầm (stale-while-revalidate).
+ * Các lời gọi trùng URL đang chạy dùng chung 1 request. */
+const cache = new Map<string, unknown>();
+const inflight = new Map<string, Promise<unknown>>();
+
+function load<T>(url: string): Promise<T> {
+  let p = inflight.get(url) as Promise<T> | undefined;
+  if (!p) {
+    p = api<T>(url)
+      .then((d) => { cache.set(url, d); return d; })
+      .finally(() => inflight.delete(url));
+    inflight.set(url, p);
+  }
+  return p;
+}
+
+/** Xoá cache (khi đăng xuất) để tài khoản khác không thấy dữ liệu cũ. */
+export function clearApiCache() {
+  cache.clear();
+}
+
+/** true sau khi đã chạy ở trình duyệt. Dùng cho phần phụ thuộc ngày hôm nay, vì trang được prerender lúc build. */
+export function useMounted(): boolean {
+  const [m, setM] = useState(false);
+  useEffect(() => setM(true), []);
+  return m;
+}
+
+/** Tải trước dữ liệu (vd. khi rê chuột lên tab) để lúc mở trang có sẵn. */
+export function prefetchApi(url: string) {
+  if (!cache.has(url)) load(url).catch(() => {});
+}
+
 /** Tải dữ liệu từ API, kèm hàm reload. */
 export function useApi<T>(url: string | null) {
-  const [data, setData] = useState<T | null>(null);
+  const [data, setData] = useState<T | null>(() => (url ? (cache.get(url) as T | undefined) ?? null : null));
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const reload = useCallback(async () => {
     if (!url) return;
     setLoading(true);
     try {
-      setData(await api<T>(url));
+      setData(await load<T>(url));
       setError('');
     } catch (e) {
       setError((e as Error).message);
@@ -145,6 +179,10 @@ export function useApi<T>(url: string | null) {
       setLoading(false);
     }
   }, [url]);
-  useEffect(() => { reload(); }, [reload]);
+  useEffect(() => {
+    // Đổi URL (vd. tìm kiếm, đổi ngày): hiện ngay kết quả đã cache nếu có
+    if (url && cache.has(url)) setData(cache.get(url) as T);
+    reload();
+  }, [url, reload]);
   return { data, error, loading, reload, setData };
 }

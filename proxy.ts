@@ -1,11 +1,12 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { SESSION_COOKIE, verifySession } from '@/lib/session';
+import { SESSION_COOKIE, bearerToken, verifySession } from '@/lib/session';
 
 // Kiểm tra lạc quan: chưa đăng nhập thì chuyển về /login.
 // Route API vẫn tự kiểm tra lại phiên trong withAuth().
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
-  const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
+  const session = await verifySession(
+    bearerToken(req.headers.get('authorization')) ?? req.cookies.get(SESSION_COOKIE)?.value);
 
   if (pathname === '/login') {
     return session ? NextResponse.redirect(new URL('/', req.url)) : NextResponse.next();

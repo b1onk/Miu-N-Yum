@@ -1,13 +1,9 @@
-import { cookies } from 'next/headers';
-import { redirect } from 'next/navigation';
-import { SESSION_COOKIE, verifySession } from '@/lib/session';
 import { UiProvider } from '@/components/ui';
 import { Nav, UserMenu } from '@/components/shell';
 
-export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const session = await verifySession((await cookies()).get(SESSION_COOKIE)?.value);
-  if (!session) redirect('/login');
-
+// Layout tĩnh (không đọc cookie) để Next prerender + prefetch các trang → chuyển tab tức thì.
+// Việc chặn người chưa đăng nhập do proxy.ts đảm nhiệm; tên người dùng tải qua /api/auth/me.
+export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <UiProvider>
       <div className="wrap">
@@ -16,7 +12,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <div className="logo">✦</div>
             <div><div className="eyebrow">MiuNyum</div><h1>Sổ quản lý quán</h1></div>
           </div>
-          <UserMenu name={session.name || session.username} />
+          <UserMenu />
         </header>
         <Nav />
         {children}

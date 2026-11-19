@@ -37,7 +37,12 @@ export async function POST(req: Request) {
     }
     attempts.delete(key);
 
-    const token = await signSession({ uid: user.id, username: user.username, name: user.display_name || user.username });
+    const sessionUser = { uid: user.id, username: user.username, name: user.display_name || user.username };
+    const token = await signSession(sessionUser);
+    // App mobile (client: 'mobile') nhận token trong body để tự lưu và gửi qua header Authorization
+    if (body.client === 'mobile') {
+      return NextResponse.json({ ok: true, token, user: { username: sessionUser.username, name: sessionUser.name } });
+    }
     const res = NextResponse.json({ ok: true });
     res.cookies.set(SESSION_COOKIE, token, {
       httpOnly: true,

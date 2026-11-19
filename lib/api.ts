@@ -1,7 +1,7 @@
 import 'server-only';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { NextResponse } from 'next/server';
-import { SESSION_COOKIE, verifySession, type SessionPayload } from './session';
+import { SESSION_COOKIE, bearerToken, verifySession, type SessionPayload } from './session';
 import { query, type RowDataPacket } from './db';
 
 export class ApiError extends Error {
@@ -11,13 +11,25 @@ export class ApiError extends Error {
 }
 
 export async function getSession(): Promise<SessionPayload | null> {
-  const store = await cookies();
-  const session = await verifySession(store.get(SESSION_COOKIE)?.value);
+  // Web dùng cookie httpOnly, app mobile gửi token qua header Authorization
+  const token = bearerToken((await headers()).get('authorization')) ?? (await cookies()).get(SESSION_COOKIE)?.value;
+  const session = await verifySession(token);
   if (!session) return null;
-  // Đảm bảo tài khoản vẫn còn tồn tại (đã bị xoá thì phiên hết hiệu lực)
+  // Đảm bảo tài khoản vẫn còn tồn tại (đã bị xoá thì phiên hết hiệu lực).
+  // Nhớ kết quả 60 giây để không phải query thêm 1 lần cho mỗi request.
+  const checked = userSeen.get(session.uid);
+  if (checked && Date.now() - checked < USER_CHECK_TTL) return session;
   const rows = await query<RowDataPacket>('SELECT id FROM users WHERE id = ?', [session.uid]);
-  return rows.length ? session : null;
+  if (!rows.length) {
+    userSeen.delete(session.uid);
+    return null;
+  }
+  userSeen.set(session.uid, Date.now());
+  return session;
 }
+
+const USER_CHECK_TTL = 60_000;
+const userSeen = new Map<number, number>();
 
 type Handler<C> = (req: Request, ctx: C & { user: SessionPayload }) => Promise<Response>;
 

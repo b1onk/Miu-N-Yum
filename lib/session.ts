@@ -35,3 +35,9 @@ export async function verifySession(token: string | undefined): Promise<SessionP
     return null;
   }
 }
+
+/** Lấy token từ header "Authorization: Bearer <token>" (dùng cho app mobile). */
+export function bearerToken(header: string | null | undefined): string | undefined {
+  const m = /^Bearer\s+(.+)$/i.exec(header?.trim() ?? '');
+  return m?.[1];
+}

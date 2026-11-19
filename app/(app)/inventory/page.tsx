@@ -3,11 +3,16 @@
 import { useState } from 'react';
 import type { ImportSummary, Ingredient } from '@/lib/types';
 import { DateRange } from '@/components/DateRange';
-import { Empty, api, dateVi, money, monthStartIso, numberVi, todayIso, useApi, useUi } from '@/components/ui';
+import { Empty, useMounted, api, dateVi, money, monthStartIso, numberVi, todayIso, useApi, useUi } from '@/components/ui';
 
 const UNITS = ['kg', 'g', 'lít', 'ml', 'cái', 'hộp', 'gói', 'chai', 'thùng', 'bao'];
 
-export default function InventoryPage() {
+// Trang mặc định lọc theo ngày hôm nay; HTML prerender mang ngày lúc build nên chỉ vẽ ở trình duyệt
+export default function InventoryPageGate() {
+  return useMounted() ? <InventoryPage /> : <Empty icon="⏳" title="Đang tải…" />;
+}
+
+function InventoryPage() {
   const { notify, confirm, form } = useUi();
   const [from, setFrom] = useState(monthStartIso);
   const [to, setTo] = useState(todayIso);

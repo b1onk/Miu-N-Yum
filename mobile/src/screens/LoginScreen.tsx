@@ -25,14 +25,11 @@ export function LoginScreen() {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.cream }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 20 }} keyboardShouldPersistTaps="handled">
-        <View style={{ alignItems: 'center', marginBottom: 22 }}>
-          <View style={{ width: 64, height: 64, borderRadius: 20, backgroundColor: C.navy, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ color: C.white, fontSize: 32 }}>✦</Text>
-          </View>
-          <Text style={{ marginTop: 12, fontSize: 12, letterSpacing: 2, color: C.green, fontWeight: '800' }}>MIUNYUM</Text>
-          <Text style={{ fontSize: 26, fontWeight: '800', color: C.text, marginTop: 2 }}>Sổ quản lý quán</Text>
+        <View style={{ marginBottom: 20 }}>
+          <Text style={{ fontSize: 17, fontWeight: '700', color: C.text, letterSpacing: -0.3 }}>MiuNyum</Text>
+          <Text style={{ fontSize: 24, fontWeight: '600', color: C.text, marginTop: 6 }}>Đăng nhập</Text>
         </View>
         <Panel>
           <Field label="Tên đăng nhập" value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false}

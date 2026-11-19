@@ -154,12 +154,12 @@ export function OrdersScreen() {
           <View style={{ width: 90 }}>
             <Field label="Số lượng" keyboardType="number-pad" value={lineQty} onChangeText={setLineQty} />
           </View>
-          <Button kind="secondary" title="＋ Thêm món" onPress={addLine} disabled={!menuList.length} style={{ flex: 1, marginBottom: 7 }} />
+          <Button kind="secondary" title="Thêm món" onPress={addLine} disabled={!menuList.length} style={{ flex: 1, marginBottom: 7 }} />
         </Row>
         {lines.map((l, i) => (
           <View key={l.menuId} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderColor: C.line, gap: 8 }}>
-            <Text style={{ flex: 1, color: C.text }}><Text style={{ fontWeight: '700' }}>{l.name}</Text> · {money(l.price)} × {l.qty}</Text>
-            <Text style={{ fontWeight: '700', color: C.text }}>{money(l.price * l.qty)}</Text>
+            <Text style={{ flex: 1, color: C.text }}><Text style={{ fontWeight: '600' }}>{l.name}</Text> · {money(l.price)} × {l.qty}</Text>
+            <Text style={{ fontWeight: '600', color: C.text }}>{money(l.price * l.qty)}</Text>
             <Pressable hitSlop={10} accessibilityLabel="Xoá món" onPress={() => setLines((ls) => ls.filter((_, j) => j !== i))}>
               <Text style={{ color: C.red, fontSize: 16 }}>✕</Text>
             </Pressable>
@@ -172,22 +172,22 @@ export function OrdersScreen() {
         <Field label="Ghi chú món custom" placeholder="Ví dụ: Bánh kem theo yêu cầu" maxLength={200} value={note} onChangeText={setNote} />
 
         <Checkbox checked={earn} onChange={setEarn}>
-          <Text style={{ fontWeight: '700', color: C.text }}>Cộng vào sổ tích điểm</Text>
+          <Text style={{ fontWeight: '600', color: C.text }}>Cộng vào sổ tích điểm</Text>
           <Hint>Tự cộng tổng đơn vào khách trùng tên; nếu chưa có sẽ tự tạo khách mới.</Hint>
         </Checkbox>
 
         <TotalBox
           rows={[['Tiền món × số lượng', money(itemsTotal)], ['Tiền custom', customAmount ? money(customAmount) : '—']]}
           final={['Tổng đơn', money(total)]} />
-        <Button title={busy ? 'Đang lưu…' : '💾 Lưu đơn'} onPress={submit} disabled={busy} />
+        <Button title={busy ? 'Đang lưu…' : 'Lưu đơn'} onPress={submit} disabled={busy} />
       </Panel>
 
       <Panel>
         <H2>Đơn đã lưu</H2>
         <Sub>{list.length} đơn{list.length >= 200 ? ' gần nhất' : ''}</Sub>
-        <Field placeholder="🔍 Tìm tên / sđt..." value={search} onChangeText={setSearch} />
+        <Field placeholder="Tìm tên / sđt..." value={search} onChangeText={setSearch} />
         {!!pending?.count && (
-          <Button kind="secondary" title={`⭐ Tích điểm ${pending.count} đơn chưa tích (${money(pending.total)})`} onPress={earnAll} style={{ marginVertical: 6 }} />
+          <Button kind="secondary" title={`Tích điểm ${pending.count} đơn chưa tích (${money(pending.total)})`} onPress={earnAll} style={{ marginVertical: 6 }} />
         )}
         <ErrorBox message={orders.error} />
         <View style={{ gap: 10, marginTop: 6 }}>
@@ -199,24 +199,24 @@ export function OrdersScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={s.name}>{o.customer_name}</Text>
                   <Row gap={6} style={{ flexWrap: 'wrap', marginTop: 4 }}>
-                    {o.custom_amount > 0 && <Badge text="TIỀN CUSTOM" />}
-                    {o.points_added > 0 && <Badge tone="ok" text="⭐ ĐÃ TÍCH ĐIỂM" />}
+                    {o.custom_amount > 0 && <Badge text="Tiền custom" />}
+                    {o.points_added > 0 && <Badge tone="ok" text="Đã tích điểm" />}
                   </Row>
                 </View>
                 <Text style={s.money}>{money(o.total)}</Text>
               </Row>
               <Text style={s.meta}>
-                {o.phone ? `📞 ${o.phone}\n` : ''}{o.address ? `📍 ${o.address}\n` : ''}🕒 {dateTimeVi(o.created_at)}
+                {dateTimeVi(o.created_at)}{o.phone ? ` · ${o.phone}` : ''}{o.address ? `\n${o.address}` : ''}
               </Text>
               <View style={{ backgroundColor: '#f7f8f5', borderRadius: 10, padding: 10, marginTop: 8, gap: 2 }}>
-                {o.items.map((l, i) => <Text key={i} style={{ fontSize: 13, color: C.text }}>• {l.name} × {l.qty} = {money(l.price * l.qty)}</Text>)}
-                {o.custom_amount > 0 && <Text style={{ fontSize: 13, color: C.text }}>★ Custom{o.custom_note ? ` (${o.custom_note})` : ''}: {money(o.custom_amount)}</Text>}
+                {o.items.map((l, i) => <Text key={i} style={{ fontSize: 13, color: C.text }}>{l.name} × {l.qty} = {money(l.price * l.qty)}</Text>)}
+                {o.custom_amount > 0 && <Text style={{ fontSize: 13, color: C.text }}>Custom{o.custom_note ? ` · ${o.custom_note}` : ''}: {money(o.custom_amount)}</Text>}
                 {o.custom_amount > 0 && o.items_total > 0 && (
                   <Text style={{ fontSize: 12, color: C.muted }}>(Tiền món {money(o.items_total)} không tính vì đã nhập custom)</Text>
                 )}
               </View>
               <Row gap={6} style={{ flexWrap: 'wrap', marginTop: 10 }}>
-                {!o.points_added && o.total > 0 && <Button small title="⭐ Tích điểm" onPress={() => earnOne(o)} />}
+                {!o.points_added && o.total > 0 && <Button small title="Tích điểm" onPress={() => earnOne(o)} />}
                 <Button small kind="danger" title="Xoá đơn" onPress={() => remove(o)} />
               </Row>
             </View>

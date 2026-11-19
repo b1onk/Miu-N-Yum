@@ -29,10 +29,8 @@ function LoginForm() {
 
   return (
     <form className="login-card" onSubmit={submit}>
-      <div className="brand">
-        <div className="logo">✦</div>
-        <div><div className="eyebrow">MiuNyum</div><h1 style={{ fontSize: 26 }}>Đăng nhập</h1></div>
-      </div>
+      <div className="wordmark">MiuNyum</div>
+      <h1>Đăng nhập</h1>
       {error && <div className="error-box">{error}</div>}
       <div className="field">
         <label htmlFor="username">Tên đăng nhập</label>

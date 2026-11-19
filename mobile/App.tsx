@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from './src/api';
@@ -13,11 +13,11 @@ import { InventoryScreen } from './src/screens/InventoryScreen';
 import { ReportsScreen } from './src/screens/ReportsScreen';
 
 const TABS = [
-  { key: 'customers', icon: '👥', label: 'Khách', title: 'Khách hàng', Screen: CustomersScreen },
-  { key: 'menu', icon: '🍽️', label: 'Thực đơn', title: 'Thực đơn', Screen: MenuScreen },
-  { key: 'orders', icon: '🧾', label: 'Đơn', title: 'Đơn hàng', Screen: OrdersScreen },
-  { key: 'inventory', icon: '📦', label: 'Nhập kho', title: 'Nhập kho', Screen: InventoryScreen },
-  { key: 'reports', icon: '📊', label: 'Báo cáo', title: 'Báo cáo', Screen: ReportsScreen },
+  { key: 'orders', label: 'Đơn hàng', title: 'Đơn hàng', Screen: OrdersScreen },
+  { key: 'customers', label: 'Khách', title: 'Khách hàng', Screen: CustomersScreen },
+  { key: 'menu', label: 'Thực đơn', title: 'Thực đơn', Screen: MenuScreen },
+  { key: 'inventory', label: 'Kho', title: 'Nhập kho', Screen: InventoryScreen },
+  { key: 'reports', label: 'Báo cáo', title: 'Báo cáo', Screen: ReportsScreen },
 ] as const;
 
 export default function App() {
@@ -36,10 +36,10 @@ export default function App() {
 function Root() {
   const { user, ready } = useAuth();
   if (!ready) {
-    return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: C.cream }}><ActivityIndicator color={C.green} /></View>;
+    return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg }}><ActivityIndicator color={C.green} /></View>;
   }
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: C.cream }} edges={['top', 'left', 'right']}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={['top', 'left', 'right']}>
       {user ? <Main /> : <LoginScreen />}
     </SafeAreaView>
   );
@@ -54,7 +54,7 @@ function Main() {
 
   const account = async () => {
     const v = await form({
-      title: `👤 ${user?.name || user?.username}`,
+      title: user?.name || user?.username || 'Tài khoản',
       text: 'Đổi mật khẩu bên dưới, hoặc bấm "Đăng xuất".',
       confirmText: 'Đổi mật khẩu', cancelText: 'Đóng',
       fields: [
@@ -79,19 +79,14 @@ function Main() {
 
   return (
     <View style={{ flex: 1 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderColor: C.line }}>
-        <View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: C.navy, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ color: C.white, fontSize: 19 }}>✦</Text>
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: 10, letterSpacing: 1.5, color: C.green, fontWeight: '800' }}>MIUNYUM</Text>
-          <Text style={{ fontSize: 20, fontWeight: '800', color: C.text }}>{current.title}</Text>
-        </View>
-        <Pressable onPress={account} hitSlop={8} style={{ padding: 8, borderRadius: 99, borderWidth: 1, borderColor: C.line, backgroundColor: C.white }}>
-          <Text>👤</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 16, paddingRight: 10, height: 54, backgroundColor: C.white, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: C.lineStrong }}>
+        <Text style={{ flex: 1, fontSize: 18, fontWeight: '600', color: C.text, letterSpacing: -0.2 }}>{current.title}</Text>
+        <Pressable onPress={account} hitSlop={8} accessibilityLabel="Tài khoản"
+          style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: C.brandSoft, alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ color: C.brandText, fontWeight: '600' }}>{(user?.name || user?.username || '·').trim().charAt(0).toUpperCase()}</Text>
         </Pressable>
-        <Pressable onPress={signOut} hitSlop={8} style={{ paddingVertical: 8, paddingHorizontal: 10, borderRadius: 99, backgroundColor: '#fff1ef' }}>
-          <Text style={{ color: C.red, fontWeight: '700', fontSize: 12 }}>Thoát</Text>
+        <Pressable onPress={signOut} hitSlop={8} style={{ paddingVertical: 8, paddingHorizontal: 8 }}>
+          <Text style={{ color: C.muted, fontWeight: '500', fontSize: 14 }}>Đăng xuất</Text>
         </Pressable>
       </View>
 
@@ -99,14 +94,14 @@ function Main() {
         <current.Screen key={current.key} />
       </View>
 
-      <View style={{ flexDirection: 'row', borderTopWidth: 1, borderColor: C.line, backgroundColor: C.white, paddingBottom: insets.bottom }}>
+      <View style={{ flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderColor: C.lineStrong, backgroundColor: C.white, paddingBottom: insets.bottom }}>
         {TABS.map((t) => {
           const active = t.key === tab;
           return (
-            <Pressable key={t.key} onPress={() => setTab(t.key)} style={{ flex: 1, alignItems: 'center', paddingVertical: 8 }}
+            <Pressable key={t.key} onPress={() => setTab(t.key)} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', height: 52 }}
               accessibilityRole="tab" accessibilityState={{ selected: active }}>
-              <Text style={{ fontSize: 20, opacity: active ? 1 : 0.55 }}>{t.icon}</Text>
-              <Text style={{ fontSize: 11, marginTop: 2, fontWeight: active ? '800' : '500', color: active ? C.navy : C.muted }}>{t.label}</Text>
+              <View style={{ position: 'absolute', top: 0, left: '22%', right: '22%', height: 2, borderRadius: 2, backgroundColor: active ? C.brand : 'transparent' }} />
+              <Text style={{ fontSize: 13, fontWeight: active ? '600' : '500', color: active ? C.brand : C.muted }}>{t.label}</Text>
             </Pressable>
           );
         })}

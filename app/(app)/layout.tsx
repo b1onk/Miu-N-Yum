@@ -1,21 +1,25 @@
 import { UiProvider } from '@/components/ui';
-import { Nav, UserMenu } from '@/components/shell';
+import { Nav, PageTitle, UserMenu } from '@/components/shell';
 
 // Layout tĩnh (không đọc cookie) để Next prerender + prefetch các trang → chuyển tab tức thì.
 // Việc chặn người chưa đăng nhập do proxy.ts đảm nhiệm; tên người dùng tải qua /api/auth/me.
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <UiProvider>
-      <div className="wrap">
-        <header className="top">
-          <div className="brand">
-            <div className="logo">✦</div>
-            <div><div className="eyebrow">MiuNyum</div><h1>Sổ quản lý quán</h1></div>
-          </div>
+      <div className="app">
+        <aside className="sidebar">
+          <div className="wordmark">MiuNyum</div>
+          <Nav variant="side" />
           <UserMenu />
-        </header>
-        <Nav />
-        {children}
+        </aside>
+        <div className="main">
+          <header className="topbar">
+            <PageTitle />
+            <div className="mobile-only"><UserMenu compact /></div>
+          </header>
+          <div className="content">{children}</div>
+        </div>
+        <Nav variant="bottom" />
       </div>
     </UiProvider>
   );

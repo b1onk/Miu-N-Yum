@@ -21,7 +21,7 @@ export function ReportsScreen() {
       <Panel>
         <DateRange from={from} to={to} onChange={(f, t) => { setFrom(f); setTo(t); }} />
         {/* Xuất Excel cần đăng nhập web (cookie) → mở trang báo cáo trên trình duyệt */}
-        <Button kind="ghost" title="⬇ Xuất Excel trên web" style={{ marginTop: 6 }}
+        <Button kind="ghost" title="Xuất Excel trên web" style={{ marginTop: 6 }}
           onPress={() => Linking.openURL(`${API_URL}/reports`)} />
       </Panel>
 
@@ -71,7 +71,7 @@ export function ReportsScreen() {
             )}
             {r.custom_revenue > 0 && (
               <Text style={{ fontSize: 13, color: C.muted, marginTop: 10 }}>
-                Doanh thu từ đơn tiền custom: <Text style={{ fontWeight: '800', color: C.text }}>{money(r.custom_revenue)}</Text>
+                Doanh thu từ đơn tiền custom: <Text style={{ fontWeight: '600', color: C.text }}>{money(r.custom_revenue)}</Text>
               </Text>
             )}
           </Panel>

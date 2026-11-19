@@ -26,8 +26,8 @@ function ReportsPage() {
         <div className="table-head" style={{ alignItems: 'flex-end' }}>
           <DateRange from={from} to={to} onChange={(f, t) => { setFrom(f); setTo(t); }} />
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <a className="btn primary" href={`/api/reports/revenue/export?from=${from}&to=${to}`} download>⬇ Xuất Excel</a>
-            <button className="btn ghost" onClick={() => window.print()}>🖨 In / PDF</button>
+            <a className="btn primary" href={`/api/reports/revenue/export?from=${from}&to=${to}`} download>Xuất Excel</a>
+            <button className="btn ghost" onClick={() => window.print()}>In / PDF</button>
           </div>
         </div>
       </section>

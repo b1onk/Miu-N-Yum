@@ -121,7 +121,7 @@ export function InventoryScreen() {
         <H2>Phiếu nhập kho</H2>
         <Sub>Ghi lại mỗi lần mua nguyên liệu. Thành tiền tự tính = số lượng × đơn giá.</Sub>
         <Select label="Nguyên liệu" value={ingId} onChange={setIngId}
-          options={[{ value: 'new', label: '＋ Nguyên liệu mới…' }, ...ingList.map((i) => ({ value: String(i.id), label: `${i.name} (${i.unit})` }))]} />
+          options={[{ value: 'new', label: '+ Nguyên liệu mới…' }, ...ingList.map((i) => ({ value: String(i.id), label: `${i.name} (${i.unit})` }))]} />
         {!selected && (
           <>
             <Field label="Tên nguyên liệu mới" placeholder="Ví dụ: Bột mì" maxLength={100} value={newName} onChangeText={setNewName} />
@@ -151,7 +151,7 @@ export function InventoryScreen() {
         <TotalBox
           rows={[['Số lượng', `${numberVi(q)} ${curUnit}`], ['Đơn giá', money(mode === 'unit' ? parseIntVi(unitPrice) : derivedUnitPrice)]]}
           final={['Thành tiền', money(lineTotal)]} />
-        <Button title={busy ? 'Đang lưu…' : '📦 Lưu phiếu nhập'} onPress={submit} disabled={busy} />
+        <Button title={busy ? 'Đang lưu…' : 'Lưu phiếu nhập'} onPress={submit} disabled={busy} />
       </Panel>
 
       <Panel>

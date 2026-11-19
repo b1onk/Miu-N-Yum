@@ -7,9 +7,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 /* ---------- Màu sắc (giống bản web) ---------- */
 export const C = {
-  navy: '#173b32', green: '#237a57', mint: '#e8f5ed', cream: '#fbfaf5', line: '#e5e9e3',
-  muted: '#68766e', red: '#b94b42', redBg: '#fff1ef', gold: '#956a12', goldBg: '#fff0c7',
-  text: '#1d2d26', white: '#ffffff', input: '#d9e0d9',
+  bg: '#f3f4f3', surface2: '#f7f8f7', hover: '#eef0ef', faint: '#9aa09c', lineStrong: '#cfd4d1',
+  brand: '#16794f', brandSoft: '#e7f3ec', brandText: '#0f5e3c', amber: '#9a6200', amberSoft: '#fdf3dc',
+  text: '#1b1f1d', muted: '#686f6b', line: '#e2e5e3', red: '#c2412d', redBg: '#fcebe7', white: '#ffffff',
+  // tên cũ, các màn hình vẫn dùng
+  navy: '#1b1f1d', green: '#16794f', mint: '#e7f3ec', cream: '#f3f4f3', gold: '#9a6200', goldBg: '#fdf3dc', input: '#cfd4d1',
 };
 
 /* ---------- Thành phần cơ bản ---------- */
@@ -28,9 +30,9 @@ export function Button({ title, onPress, kind = 'primary', small, disabled, styl
 }
 const btnKinds: Record<BtnKind, { box: ViewStyle; color: string }> = {
   primary: { box: { backgroundColor: C.green }, color: C.white },
-  secondary: { box: { backgroundColor: C.mint }, color: C.navy },
-  ghost: { box: { backgroundColor: C.white, borderWidth: 1, borderColor: C.line }, color: C.navy },
-  danger: { box: { backgroundColor: C.redBg }, color: C.red },
+  secondary: { box: { backgroundColor: C.white, borderWidth: 1, borderColor: C.lineStrong }, color: C.text },
+  ghost: { box: { backgroundColor: C.white, borderWidth: 1, borderColor: C.lineStrong }, color: C.text },
+  danger: { box: { backgroundColor: 'transparent' }, color: C.red },
   dangerSolid: { box: { backgroundColor: C.red }, color: C.white },
 };
 
@@ -52,7 +54,7 @@ export function Field({ label, style, ...props }: TextInputProps & { label?: str
   return (
     <View style={s.field}>
       {!!label && <Text style={s.label}>{label}</Text>}
-      <TextInput placeholderTextColor="#9aa59f" style={[s.input, props.multiline && { minHeight: 64, textAlignVertical: 'top' }, style]} {...props} />
+      <TextInput placeholderTextColor={C.faint} style={[s.input, props.multiline && { minHeight: 64, textAlignVertical: 'top' }, style]} {...props} />
     </View>
   );
 }
@@ -75,11 +77,10 @@ export function Stats({ children }: { children: ReactNode }) {
   return <View style={s.stats}>{children}</View>;
 }
 
-export function Empty({ icon, title, hint }: { icon: string; title: string; hint?: string }) {
+export function Empty({ title, hint }: { icon?: string; title: string; hint?: string }) {
   return (
     <View style={s.empty}>
-      <Text style={{ fontSize: 30, marginBottom: 8 }}>{icon}</Text>
-      <Text style={{ fontWeight: '700', color: C.text }}>{title}</Text>
+      <Text style={{ fontWeight: '500', color: C.text }}>{title}</Text>
       {!!hint && <Text style={{ fontSize: 13, marginTop: 6, color: C.muted, textAlign: 'center' }}>{hint}</Text>}
     </View>
   );
@@ -98,8 +99,8 @@ export function Badge({ text, tone }: { text: string; tone?: 'ok' | 'gold' }) {
 
 export function Chip({ label, active, onPress }: { label: string; active?: boolean; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} style={[s.chip, active && { backgroundColor: C.navy, borderColor: C.navy }]}>
-      <Text style={[s.chipText, active && { color: C.white }]}>{label}</Text>
+    <Pressable onPress={onPress} style={[s.chip, active && { backgroundColor: C.brandSoft, borderColor: C.brand }]}>
+      <Text style={[s.chipText, active && { color: C.brandText, fontWeight: '600' }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -109,7 +110,7 @@ export function Checkbox({ checked, onChange, children }: { checked: boolean; on
     <Pressable onPress={() => onChange(!checked)} style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start', marginVertical: 8 }}
       accessibilityRole="checkbox" accessibilityState={{ checked }}>
       <View style={[s.check, checked && { backgroundColor: C.green, borderColor: C.green }]}>
-        {checked && <Text style={{ color: C.white, fontWeight: '800', fontSize: 13 }}>✓</Text>}
+        {checked && <Text style={{ color: C.white, fontWeight: '600', fontSize: 13 }}>✓</Text>}
       </View>
       <View style={{ flex: 1 }}>{children}</View>
     </Pressable>
@@ -139,7 +140,7 @@ export function Progress({ percent }: { percent: number }) {
 export function Screen({ children, refreshing, onRefresh }: { children: ReactNode; refreshing?: boolean; onRefresh?: () => void }) {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40, gap: 14 }} keyboardShouldPersistTaps="handled"
+      <ScrollView contentContainerStyle={{ padding: 12, paddingBottom: 40, gap: 12 }} keyboardShouldPersistTaps="handled"
         refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={C.green} /> : undefined}>
         {children}
       </ScrollView>
@@ -165,7 +166,7 @@ export function Select({ label, value, options, onChange, placeholder }: {
       {!!label && <Text style={s.label}>{label}</Text>}
       <Pressable style={[s.input, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}
         onPress={() => options.length && setOpen(true)}>
-        <Text style={{ color: current ? C.text : '#9aa59f', flex: 1 }} numberOfLines={1}>{current?.label ?? placeholder ?? 'Chọn…'}</Text>
+        <Text style={{ color: current ? C.text : C.faint, flex: 1 }} numberOfLines={1}>{current?.label ?? placeholder ?? 'Chọn…'}</Text>
         <Text style={{ color: C.muted }}>▾</Text>
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
@@ -174,9 +175,9 @@ export function Select({ label, value, options, onChange, placeholder }: {
             {!!label && <Text style={[s.h2, { marginBottom: 8 }]}>{label}</Text>}
             <FlatList data={options} keyExtractor={(o) => o.value} style={{ maxHeight: 420 }}
               renderItem={({ item }) => (
-                <Pressable style={[s.option, item.value === value && { backgroundColor: C.mint }]}
+                <Pressable style={[s.option, item.value === value && { backgroundColor: C.brandSoft }]}
                   onPress={() => { onChange(item.value); setOpen(false); }}>
-                  <Text style={{ color: C.text, fontWeight: item.value === value ? '700' : '400' }}>{item.label}</Text>
+                  <Text style={{ color: C.text, fontWeight: item.value === value ? '600' : '400' }}>{item.label}</Text>
                 </Pressable>
               )} />
           </View>
@@ -224,7 +225,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
       {children}
       {!!toast && (
         <Pressable onPress={() => setToast('')} style={[s.toast, { bottom: 90 + insets.bottom }]}>
-          <Text style={{ color: C.white, fontWeight: '600' }}>{toast}</Text>
+          <Text style={{ color: C.white, fontSize: 14 }}>{toast}</Text>
         </Pressable>
       )}
       {dialog && <Dialog key={dialog.title + dialog.text} state={dialog} close={() => setDialog(null)} />}
@@ -268,57 +269,59 @@ export function Table({ head, rows, foot, numeric = [] }: {
   head: string[]; rows: (string | number)[][]; foot?: (string | number)[]; numeric?: number[];
 }) {
   const cell = (v: string | number, i: number, bold?: boolean) => (
-    <Text key={i} style={[s.td, i === 0 ? { flex: 1.4 } : { flex: 1 }, numeric.includes(i) && { textAlign: 'right' }, bold && { fontWeight: '800' }]}>{v}</Text>
+    <Text key={i} style={[s.td, i === 0 ? { flex: 1.4 } : { flex: 1 }, numeric.includes(i) && { textAlign: 'right' }, bold && { fontWeight: '600' }]}>{v}</Text>
   );
   return (
     <View style={s.table}>
-      <View style={[s.tr, { backgroundColor: '#f4f6f2' }]}>{head.map((h, i) => (
+      <View style={[s.tr, { backgroundColor: C.surface2 }]}>{head.map((h, i) => (
         <Text key={i} style={[s.th, i === 0 ? { flex: 1.4 } : { flex: 1 }, numeric.includes(i) && { textAlign: 'right' }]}>{h}</Text>
       ))}</View>
       {rows.map((r, j) => <View key={j} style={s.tr}>{r.map((v, i) => cell(v, i))}</View>)}
-      {foot && <View style={[s.tr, { backgroundColor: '#f4f6f2', borderBottomWidth: 0 }]}>{foot.map((v, i) => cell(v, i, true))}</View>}
+      {foot && <View style={[s.tr, { backgroundColor: C.surface2, borderBottomWidth: 0 }]}>{foot.map((v, i) => cell(v, i, true))}</View>}
     </View>
   );
 }
 
+const shadow = { shadowColor: '#14201a', shadowOpacity: 0.05, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 1 };
+
 export const s = StyleSheet.create({
-  btn: { borderRadius: 11, paddingVertical: 12, paddingHorizontal: 15, alignItems: 'center', justifyContent: 'center' },
-  btnSmall: { paddingVertical: 8, paddingHorizontal: 10 },
-  btnText: { fontWeight: '700', fontSize: 15 },
-  panel: { backgroundColor: C.white, borderWidth: 1, borderColor: C.line, borderRadius: 18, padding: 16 },
-  h2: { fontSize: 18, fontWeight: '800', color: C.text },
-  sub: { color: C.muted, fontSize: 13, lineHeight: 19, marginTop: 4, marginBottom: 8 },
+  btn: { minHeight: 44, borderRadius: 8, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
+  btnSmall: { minHeight: 34, paddingHorizontal: 12 },
+  btnText: { fontWeight: '500', fontSize: 15 },
+  panel: { backgroundColor: C.white, borderWidth: StyleSheet.hairlineWidth, borderColor: C.lineStrong, borderRadius: 12, padding: 16, ...shadow },
+  h2: { fontSize: 16, fontWeight: '600', color: C.text },
+  sub: { color: C.muted, fontSize: 13, lineHeight: 19, marginTop: 2, marginBottom: 8 },
   hint: { fontSize: 12, color: C.muted, lineHeight: 17, marginTop: 4 },
-  field: { marginVertical: 7, gap: 6 },
-  label: { fontSize: 13, fontWeight: '700', color: C.text },
-  input: { borderWidth: 1, borderColor: C.input, borderRadius: 11, paddingHorizontal: 13, paddingVertical: 11, backgroundColor: C.white, fontSize: 15, color: C.text },
-  stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  stat: { flexGrow: 1, flexBasis: '45%', backgroundColor: C.white, borderWidth: 1, borderColor: C.line, borderRadius: 16, padding: 14 },
-  statLabel: { color: C.muted, fontSize: 12 },
-  statValue: { fontSize: 22, fontWeight: '800', marginTop: 6, color: C.text },
-  statNote: { color: C.muted, fontSize: 11, marginTop: 4 },
-  empty: { alignItems: 'center', padding: 24, borderWidth: 1, borderStyle: 'dashed', borderColor: C.line, borderRadius: 14 },
-  errorBox: { backgroundColor: C.redBg, borderRadius: 11, padding: 12 },
-  badge: { fontSize: 10, fontWeight: '800', paddingHorizontal: 7, paddingVertical: 3, borderRadius: 99, overflow: 'hidden' },
-  chip: { borderWidth: 1, borderColor: C.line, backgroundColor: C.white, borderRadius: 99, paddingHorizontal: 12, paddingVertical: 7 },
-  chipText: { fontSize: 13, fontWeight: '700', color: C.navy },
-  check: { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: C.input, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
-  totalBox: { backgroundColor: C.mint, borderRadius: 13, padding: 14, marginVertical: 12, gap: 4 },
+  field: { marginVertical: 6, gap: 6 },
+  label: { fontSize: 13, fontWeight: '500', color: '#3d4440' },
+  input: { minHeight: 44, borderWidth: 1, borderColor: C.lineStrong, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: C.white, fontSize: 16, color: C.text },
+  stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  stat: { flexGrow: 1, flexBasis: '45%', backgroundColor: C.white, borderWidth: StyleSheet.hairlineWidth, borderColor: C.lineStrong, borderRadius: 12, padding: 12, ...shadow },
+  statLabel: { color: C.muted, fontSize: 12, fontWeight: '500' },
+  statValue: { fontSize: 19, fontWeight: '600', marginTop: 4, color: C.text, letterSpacing: -0.3 },
+  statNote: { color: C.faint, fontSize: 11, marginTop: 2 },
+  empty: { alignItems: 'center', paddingVertical: 28, paddingHorizontal: 16, borderWidth: 1, borderStyle: 'dashed', borderColor: C.lineStrong, borderRadius: 8 },
+  errorBox: { backgroundColor: C.redBg, borderRadius: 8, padding: 12 },
+  badge: { fontSize: 12, fontWeight: '500', paddingHorizontal: 7, paddingVertical: 1, borderRadius: 5, overflow: 'hidden' },
+  chip: { borderWidth: 1, borderColor: C.lineStrong, backgroundColor: C.white, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 7 },
+  chipText: { fontSize: 13, fontWeight: '500', color: C.text },
+  check: { width: 20, height: 20, borderRadius: 5, borderWidth: 1.5, borderColor: C.lineStrong, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
+  totalBox: { borderTopWidth: 1, borderColor: C.line, paddingTop: 12, marginVertical: 12, gap: 3 },
   totalRow: { flexDirection: 'row', justifyContent: 'space-between' },
   totalMuted: { color: C.muted, fontSize: 13 },
-  totalFinal: { fontWeight: '800', fontSize: 17, color: C.navy },
-  progress: { height: 6, backgroundColor: '#edf0eb', borderRadius: 99, overflow: 'hidden', marginTop: 10, marginBottom: 6 },
-  card: { borderWidth: 1, borderColor: C.line, borderRadius: 15, padding: 14, backgroundColor: C.white },
-  name: { fontWeight: '800', fontSize: 15, color: C.text },
-  meta: { color: C.muted, fontSize: 12, marginTop: 4, lineHeight: 18 },
-  money: { fontSize: 18, fontWeight: '800', color: C.text },
-  modalBack: { flex: 1, backgroundColor: 'rgba(15,30,25,.45)', justifyContent: 'flex-end' },
-  sheet: { backgroundColor: C.white, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16 },
-  option: { paddingVertical: 13, paddingHorizontal: 10, borderRadius: 10 },
-  modal: { backgroundColor: C.white, borderRadius: 18, padding: 18 },
-  toast: { position: 'absolute', left: 16, right: 16, backgroundColor: C.navy, borderRadius: 13, padding: 14, elevation: 6, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 10 },
-  table: { borderWidth: 1, borderColor: C.line, borderRadius: 12, overflow: 'hidden' },
-  tr: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: C.line, paddingHorizontal: 10, paddingVertical: 9, gap: 6 },
-  th: { fontSize: 11, fontWeight: '800', color: C.muted, textTransform: 'uppercase' },
+  totalFinal: { fontWeight: '600', fontSize: 18, color: C.text },
+  progress: { height: 4, backgroundColor: C.hover, borderRadius: 99, overflow: 'hidden', marginTop: 10, marginBottom: 6 },
+  card: { borderWidth: StyleSheet.hairlineWidth, borderColor: C.lineStrong, borderRadius: 10, padding: 14, backgroundColor: C.white },
+  name: { fontWeight: '600', fontSize: 15, color: C.text },
+  meta: { color: C.muted, fontSize: 13, marginTop: 2, lineHeight: 19 },
+  money: { fontSize: 16, fontWeight: '600', color: C.text },
+  modalBack: { flex: 1, backgroundColor: 'rgba(20,26,23,.45)', justifyContent: 'flex-end' },
+  sheet: { backgroundColor: C.white, borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 16 },
+  option: { paddingVertical: 13, paddingHorizontal: 12, borderRadius: 8 },
+  modal: { backgroundColor: C.white, borderRadius: 14, padding: 18 },
+  toast: { position: 'absolute', left: 16, right: 16, backgroundColor: '#1f2421', borderRadius: 10, paddingVertical: 12, paddingHorizontal: 14, elevation: 6, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 12 },
+  table: { borderWidth: StyleSheet.hairlineWidth, borderColor: C.lineStrong, borderRadius: 8, overflow: 'hidden' },
+  tr: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.lineStrong, paddingHorizontal: 10, paddingVertical: 9, gap: 6 },
+  th: { fontSize: 12, fontWeight: '500', color: C.muted },
   td: { fontSize: 13, color: C.text },
 });

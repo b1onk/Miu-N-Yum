@@ -2,37 +2,50 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { Icon, type IconName } from './icons';
 import { api, clearApiCache, monthStartIso, prefetchApi, todayIso, useApi, useUi } from './ui';
 
 // data(): các API trang đó gọi lúc mở, để tải trước khi rê chuột / chạm vào tab
 const range = () => `from=${monthStartIso()}&to=${todayIso()}`;
-const TABS = [
-  { href: '/customers', label: '👥 Khách hàng', data: () => ['/api/customers'] },
-  { href: '/menu', label: '🍽️ Thực đơn', data: () => ['/api/menu'] },
-  { href: '/orders', label: '🧾 Đơn hàng', data: () => ['/api/orders', '/api/menu', '/api/customers'] },
-  { href: '/inventory', label: '📦 Nhập kho', data: () => [`/api/imports?${range()}`, '/api/ingredients'] },
-  { href: '/reports', label: '📊 Báo cáo', data: () => [`/api/reports/revenue?${range()}`] },
+const TABS: { href: string; label: string; short: string; icon: IconName; data: () => string[] }[] = [
+  { href: '/orders', label: 'Đơn hàng', short: 'Đơn hàng', icon: 'receipt', data: () => ['/api/orders', '/api/menu', '/api/customers'] },
+  { href: '/customers', label: 'Khách hàng', short: 'Khách', icon: 'users', data: () => ['/api/customers'] },
+  { href: '/menu', label: 'Thực đơn', short: 'Thực đơn', icon: 'menu', data: () => ['/api/menu'] },
+  { href: '/inventory', label: 'Nhập kho', short: 'Kho', icon: 'box', data: () => [`/api/imports?${range()}`, '/api/ingredients'] },
+  { href: '/reports', label: 'Báo cáo', short: 'Báo cáo', icon: 'chart', data: () => [`/api/reports/revenue?${range()}`] },
 ];
 
-export function Nav() {
+const warm = (t: (typeof TABS)[number]) => () => t.data().forEach(prefetchApi);
+
+/** Menu điều hướng: dọc trong sidebar (máy tính), thanh dưới đáy (điện thoại). */
+export function Nav({ variant }: { variant: 'side' | 'bottom' }) {
   const path = usePathname();
   return (
-    <nav className="tabs">
-      {TABS.map((t) => (
-        <Link key={t.href} href={t.href} className={'tab' + (path.startsWith(t.href) ? ' active' : '')}
-          onMouseEnter={() => t.data().forEach(prefetchApi)} onTouchStart={() => t.data().forEach(prefetchApi)}>
-          {t.label}
-        </Link>
-      ))}
+    <nav className={variant === 'side' ? 'side-nav' : 'bottom-nav'}>
+      {TABS.map((t) => {
+        const active = path.startsWith(t.href);
+        return (
+          <Link key={t.href} href={t.href} className={active ? 'active' : undefined} aria-current={active ? 'page' : undefined}
+            onMouseEnter={warm(t)} onTouchStart={warm(t)}>
+            <Icon name={t.icon} size={variant === 'side' ? 18 : 22} />
+            <span>{variant === 'side' ? t.label : t.short}</span>
+          </Link>
+        );
+      })}
     </nav>
   );
 }
 
-export function UserMenu() {
+export function PageTitle() {
+  const path = usePathname();
+  return <h1 className="page-title">{TABS.find((t) => path.startsWith(t.href))?.label ?? ''}</h1>;
+}
+
+export function UserMenu({ compact }: { compact?: boolean }) {
   const router = useRouter();
-  const me = useApi<{ username: string; name: string }>('/api/auth/me');
-  const name = me.data ? me.data.name || me.data.username : '…';
   const { form, notify } = useUi();
+  const me = useApi<{ username: string; name: string }>('/api/auth/me');
+  const name = me.data ? me.data.name || me.data.username : '';
 
   async function changePassword() {
     const v = await form({
@@ -61,11 +74,23 @@ export function UserMenu() {
     router.refresh();
   }
 
+  if (compact) {
+    return (
+      <div className="user-compact">
+        <button className="icon-btn" onClick={changePassword} aria-label="Đổi mật khẩu" title="Đổi mật khẩu"><Icon name="key" /></button>
+        <button className="icon-btn" onClick={logout} aria-label="Đăng xuất" title="Đăng xuất"><Icon name="logout" /></button>
+      </div>
+    );
+  }
+
   return (
     <div className="user-box">
-      <span className="tag">👤 {name}</span>
-      <button className="btn ghost small" onClick={changePassword}>Đổi mật khẩu</button>
-      <button className="btn danger small" onClick={logout}>Đăng xuất</button>
+      <div className="user-row">
+        <div className="avatar" aria-hidden="true">{name.trim().charAt(0).toUpperCase() || '·'}</div>
+        <div className="user-name" title={name}>{name || ' '}</div>
+      </div>
+      <button className="side-link" onClick={changePassword}><Icon name="key" size={16} />Đổi mật khẩu</button>
+      <button className="side-link" onClick={logout}><Icon name="logout" size={16} />Đăng xuất</button>
     </div>
   );
 }

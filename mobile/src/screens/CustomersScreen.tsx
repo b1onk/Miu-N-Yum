@@ -85,7 +85,7 @@ export function CustomersScreen() {
       <Stats>
         <Stat label="Tổng khách hàng" value={String(customers.length)} />
         <Stat label="Chờ đổi quà" value={String(customers.filter((c) => c.pending > 0).length)} />
-        <Stat label="Lượt quà đang chờ" value={`${totalStars} ⭐`} note={`${money(THRESHOLD)} = 1 lượt`} />
+        <Stat label="Lượt quà đang chờ" value={`${totalStars}`} note={`${money(THRESHOLD)} = 1 lượt`} />
       </Stats>
 
       <Panel>
@@ -93,12 +93,12 @@ export function CustomersScreen() {
         <Sub>Tạo hồ sơ một lần, sau đó cộng tiền mỗi lần khách mua.</Sub>
         <Field label="Tên khách hàng" placeholder="Ví dụ: Nguyễn An" maxLength={100} value={name} onChangeText={setName} />
         <Field label="Tiền tích luỹ ban đầu (đ)" placeholder="0" keyboardType="number-pad" value={initial} onChangeText={setInitial} />
-        <Button title="＋ Thêm khách hàng" onPress={add} style={{ marginTop: 6 }} />
+        <Button title="Thêm khách hàng" onPress={add} style={{ marginTop: 6 }} />
       </Panel>
 
       <Panel>
         <H2>Danh sách khách hàng</H2>
-        <Field placeholder="🔍 Tìm tên khách..." value={search} onChangeText={setSearch} />
+        <Field placeholder="Tìm tên khách..." value={search} onChangeText={setSearch} />
         <ErrorBox message={error} />
         <View style={{ gap: 10, marginTop: 6 }}>
           {!data ? <Loading /> : !filtered.length ? (
@@ -112,11 +112,11 @@ export function CustomersScreen() {
                 <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
                   <Text style={[s.name, { flex: 1 }]}>{c.name}</Text>
                   {ready
-                    ? <Badge tone="gold" text={`✓ ĐỦ ĐIỀU KIỆN${c.pending > 1 ? ` · ${c.pending} LƯỢT` : ''}`} />
+                    ? <Badge tone="gold" text={`Đủ điều kiện${c.pending > 1 ? ` · ${c.pending} lượt` : ''}`} />
                     : <Text style={s.money}>{money(c.balance)}</Text>}
                 </Row>
                 <Text style={s.meta}>
-                  {ready ? `🎁 Đang chờ đổi ${c.pending} lượt quà` : `Còn ${money(THRESHOLD - c.balance)} để đạt sao tiếp theo`}
+                  {ready ? `Đang chờ đổi ${c.pending} lượt quà` : `Còn ${money(THRESHOLD - c.balance)} để đạt sao tiếp theo`}
                 </Text>
                 <Progress percent={percent} />
                 <Row style={{ justifyContent: 'space-between' }}>
@@ -125,7 +125,7 @@ export function CustomersScreen() {
                 </Row>
                 <Row gap={6} style={{ flexWrap: 'wrap', marginTop: 10 }}>
                   {ready && <Button small title="Đổi quà" onPress={() => redeem(c)} />}
-                  <Button small kind="secondary" title="＋ Cộng tiền" onPress={() => addMoney(c)} />
+                  <Button small kind="secondary" title="Cộng tiền" onPress={() => addMoney(c)} />
                   <Button small kind="ghost" title="Sửa tên" onPress={() => rename(c)} />
                   <Button small kind="danger" title="Xoá" onPress={() => remove(c)} />
                 </Row>

@@ -65,12 +65,12 @@ export function MenuScreen() {
         <Sub>Đổi giá món không ảnh hưởng tới các đơn đã lưu.</Sub>
         <Field label="Tên món" placeholder="Ví dụ: Bánh flan" maxLength={100} value={name} onChangeText={setName} />
         <Field label="Giá món (đ)" placeholder="25000" keyboardType="number-pad" value={price} onChangeText={setPrice} />
-        <Button title="＋ Thêm món" onPress={add} style={{ marginTop: 6 }} />
+        <Button title="Thêm món" onPress={add} style={{ marginTop: 6 }} />
       </Panel>
 
       <Panel>
         <H2>Thực đơn ({menu.length} món)</H2>
-        <Field placeholder="🔍 Tìm món..." value={search} onChangeText={setSearch} />
+        <Field placeholder="Tìm món..." value={search} onChangeText={setSearch} />
         <ErrorBox message={error} />
         <View style={{ gap: 10, marginTop: 6 }}>
           {!data ? <Loading /> : !filtered.length ? (
@@ -79,7 +79,7 @@ export function MenuScreen() {
             <View key={m.id} style={[s.card, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
               <View style={{ flex: 1 }}>
                 <Text style={s.name}>{m.name}</Text>
-                <Text style={[s.meta, { fontSize: 14, fontWeight: '700' }]}>{money(m.price)}</Text>
+                <Text style={[s.meta, { fontSize: 14, fontWeight: '600' }]}>{money(m.price)}</Text>
               </View>
               <Row gap={6}>
                 <Button small kind="ghost" title="Sửa" onPress={() => edit(m)} />

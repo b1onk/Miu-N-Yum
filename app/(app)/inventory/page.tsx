@@ -126,7 +126,7 @@ function InventoryPage() {
               <div className="field">
                 <label htmlFor="ing">Nguyên liệu</label>
                 <select id="ing" value={ingId} onChange={(e) => setIngId(e.target.value)}>
-                  <option value="new">＋ Nguyên liệu mới…</option>
+                  <option value="new">+ Nguyên liệu mới…</option>
                   {ingList.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.unit})</option>)}
                 </select>
               </div>
@@ -179,7 +179,7 @@ function InventoryPage() {
                 <div className="total-row"><span>Đơn giá</span><span>{money(mode === 'unit' ? Number(unitPrice) || 0 : derivedUnitPrice)}</span></div>
                 <div className="total-final"><span>Thành tiền</span><span>{money(lineTotal)}</span></div>
               </div>
-              <button className="btn primary full" disabled={busy}>📦 {busy ? 'Đang lưu…' : 'Lưu phiếu nhập'}</button>
+              <button className="btn primary full" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu phiếu nhập'}</button>
             </form>
           </section>
 

@@ -118,12 +118,12 @@ function Dialog({ state, close }: { state: DialogState; close: () => void }) {
   );
 }
 
-export function Empty({ icon, title, hint }: { icon: string; title: string; hint?: string }) {
+// icon giữ lại để tương thích chỗ gọi cũ; giao diện mới không hiện emoji
+export function Empty({ title, hint }: { icon?: string; title: string; hint?: string }) {
   return (
     <div className="empty">
-      <div style={{ fontSize: 30, marginBottom: 8 }}>{icon}</div>
       <strong>{title}</strong>
-      {hint && <div style={{ fontSize: 13, marginTop: 6 }}>{hint}</div>}
+      {hint && <div className="empty-hint">{hint}</div>}
     </div>
   );
 }

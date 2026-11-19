@@ -71,7 +71,7 @@ export default function MenuPage() {
             <label htmlFor="menuPrice">Giá món (đ)</label>
             <input id="menuPrice" type="number" min={0} step={1} placeholder="Ví dụ: 25000" required value={price} onChange={(e) => setPrice(e.target.value)} />
           </div>
-          <button className="btn primary full" type="submit">＋ Thêm món</button>
+          <button className="btn primary full" type="submit">Thêm món</button>
         </form>
       </section>
       <section className="panel">

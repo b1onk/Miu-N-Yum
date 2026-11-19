@@ -103,7 +103,7 @@ export default function CustomersPage() {
       <section className="stats">
         <div className="stat"><div><div className="stat-label">Tổng khách hàng</div><div className="stat-note">Lưu trên máy chủ</div></div><div className="stat-value">{customers.length}</div></div>
         <div className="stat"><div><div className="stat-label">Khách chờ đổi quà</div><div className="stat-note">Đủ điều kiện nhận quà</div></div><div className="stat-value">{customers.filter((c) => c.pending > 0).length}</div></div>
-        <div className="stat"><div><div className="stat-label">Lượt quà đang chờ</div><div className="stat-note">{money(THRESHOLD)} = 1 lượt</div></div><div className="stat-value">{totalStars} ⭐</div></div>
+        <div className="stat"><div><div className="stat-label">Lượt quà đang chờ</div><div className="stat-note">{money(THRESHOLD)} = 1 lượt</div></div><div className="stat-value">{totalStars}</div></div>
       </section>
 
       <main className="layout">
@@ -119,7 +119,7 @@ export default function CustomersPage() {
               <label htmlFor="initialAmount">Tiền tích luỹ ban đầu (đ)</label>
               <input id="initialAmount" type="number" min={0} step={1} value={initial} onChange={(e) => setInitial(e.target.value)} />
             </div>
-            <button className="btn primary full" type="submit">＋ Thêm khách hàng</button>
+            <button className="btn primary full" type="submit">Thêm khách hàng</button>
           </form>
 
           <hr style={{ border: 0, borderTop: '1px solid var(--line)', margin: '20px 0' }} />
@@ -151,18 +151,18 @@ export default function CustomersPage() {
                   <div>
                     <div className="customer-name">{c.name}</div>
                     <div className="customer-meta">
-                      {ready ? `🎁 Đang chờ đổi ${c.pending} lượt quà` : `Còn ${money(THRESHOLD - c.balance)} để đạt sao tiếp theo`}
+                      {ready ? `Đang chờ đổi ${c.pending} lượt quà` : `Còn ${money(THRESHOLD - c.balance)} để đạt sao tiếp theo`}
                     </div>
                     <div className="progress"><span style={{ width: `${percent}%` }} /></div>
                     <div className="progress-row"><span>{money(c.balance)} / {money(THRESHOLD)}</span><span>{Math.floor(percent)}%</span></div>
                   </div>
                   <div className="customer-right">
                     {ready
-                      ? <div className="stars">✓ ĐỦ ĐIỀU KIỆN{c.pending > 1 ? ` · ${c.pending} LƯỢT` : ''}</div>
+                      ? <div className="stars">Đủ điều kiện{c.pending > 1 ? ` · ${c.pending} lượt` : ''}</div>
                       : <><div className="money">{money(c.balance)}</div><div className="customer-meta">Tiền tích luỹ</div></>}
                     <div className="customer-buttons">
                       {ready && <button className="btn primary small" onClick={() => redeem(c)}>Đổi quà</button>}
-                      <button className="btn secondary small" onClick={() => addMoney(c)}>＋ Cộng tiền</button>
+                      <button className="btn secondary small" onClick={() => addMoney(c)}>Cộng tiền</button>
                       <button className="btn ghost small" onClick={() => rename(c)}>Sửa tên</button>
                       <button className="btn danger small" onClick={() => remove(c)}>Xoá</button>
                     </div>

@@ -150,7 +150,7 @@ export default function OrdersPage() {
                 {menuList.map((m) => <option key={m.id} value={m.id}>{m.name} — {money(m.price)}</option>)}
               </select>
               <input type="number" min={1} step={1} aria-label="Số lượng" value={lineQty} onChange={(e) => setLineQty(e.target.value)} />
-              <button className="btn secondary" type="button" disabled={!menuList.length} onClick={addLine}>＋ Thêm</button>
+              <button className="btn secondary" type="button" disabled={!menuList.length} onClick={addLine}>Thêm</button>
             </div>
             <div className="lines">
               {lines.map((l, i) => (
@@ -184,7 +184,7 @@ export default function OrdersPage() {
             <div className="total-row"><span>Tiền custom</span><span>{customAmount ? money(customAmount) : '—'}</span></div>
             <div className="total-final"><span>Tổng đơn</span><span>{money(total)}</span></div>
           </div>
-          <button className="btn primary full" type="submit" disabled={busy}>💾 {busy ? 'Đang lưu…' : 'Lưu đơn'}</button>
+          <button className="btn primary full" type="submit" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu đơn'}</button>
         </form>
       </section>
 
@@ -195,7 +195,7 @@ export default function OrdersPage() {
         </div>
         {!!pending?.count && (
           <button className="btn secondary full" type="button" onClick={earnAll} style={{ marginBottom: 12 }}>
-            ⭐ Tích điểm {pending.count} đơn chưa tích ({money(pending.total)})
+            Tích điểm {pending.count} đơn chưa tích ({money(pending.total)})
           </button>
         )}
         {orders.error && <div className="error-box">{orders.error}</div>}
@@ -208,26 +208,25 @@ export default function OrdersPage() {
                 <div>
                   <div className="customer-name">
                     {o.customer_name}
-                    {o.custom_amount > 0 && <span className="badge">TIỀN CUSTOM</span>}
-                    {o.points_added > 0 && <span className="badge ok">⭐ ĐÃ TÍCH ĐIỂM</span>}
+                    {o.custom_amount > 0 && <span className="badge">Tiền custom</span>}
+                    {o.points_added > 0 && <span className="badge ok">Đã tích điểm</span>}
                   </div>
                   <div className="customer-meta">
-                    {o.phone && <>📞 {o.phone}<br /></>}
-                    {o.address && <>📍 {o.address}<br /></>}
-                    🕒 {dateTimeVi(o.created_at)}
+                    {dateTimeVi(o.created_at)}{o.phone && <> · {o.phone}</>}
+                    {o.address && <><br />{o.address}</>}
                   </div>
                 </div>
                 <div className="money">{money(o.total)}</div>
               </div>
               <div className="order-items">
-                {o.items.map((l, i) => <div key={i}>• {l.name} × {l.qty} = {money(l.price * l.qty)}</div>)}
-                {o.custom_amount > 0 && <div>★ Custom{o.custom_note ? ` (${o.custom_note})` : ''}: {money(o.custom_amount)}</div>}
+                {o.items.map((l, i) => <div className="oi" key={i}><span>{l.name} <span className="muted">× {l.qty}</span></span><span>{money(l.price * l.qty)}</span></div>)}
+                {o.custom_amount > 0 && <div className="oi"><span>Custom{o.custom_note ? ` · ${o.custom_note}` : ''}</span><span>{money(o.custom_amount)}</span></div>}
                 {o.custom_amount > 0 && o.items_total > 0 && (
                   <div style={{ color: 'var(--muted)' }}>(Tiền món {money(o.items_total)} không tính vì đã nhập custom)</div>
                 )}
               </div>
               <div className="customer-buttons" style={{ margin: 0 }}>
-                {!o.points_added && o.total > 0 && <button className="btn primary small" onClick={() => earnOne(o)}>⭐ Tích điểm đơn này</button>}
+                {!o.points_added && o.total > 0 && <button className="btn primary small" onClick={() => earnOne(o)}>Tích điểm</button>}
                 <button className="btn danger small" onClick={() => remove(o)}>Xoá đơn</button>
               </div>
             </article>

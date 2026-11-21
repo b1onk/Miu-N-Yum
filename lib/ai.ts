@@ -2,6 +2,7 @@ import 'server-only';
 import { ApiError } from './api';
 import { corpus, corpusVersion, fold, inScope, search, ungroundedNumbers, type Doc } from './rag';
 import type { AiAnswer } from './types';
+import { consume, waitText } from './ratelimit';
 
 /* =====================================================================
  * Trợ lý AI dùng API dạng OpenAI-compatible (mặc định Groq — có gói miễn phí).
@@ -131,14 +132,13 @@ async function complete(cfg: ReturnType<typeof aiConfig>, messages: { role: stri
   throw new ApiError(502, 'Dịch vụ AI đang lỗi, thử lại sau.');
 }
 
-// Giới hạn số câu hỏi mỗi người dùng (tránh hết quota miễn phí)
-const RATE = new Map<number, number[]>();
-function rateLimit(uid: number) {
-  const now = Date.now();
-  const list = (RATE.get(uid) ?? []).filter((t) => now - t < 60_000);
-  if (list.length >= 8) throw new ApiError(429, 'Bạn hỏi hơi nhanh, đợi khoảng 1 phút rồi hỏi tiếp nhé.');
-  list.push(now);
-  RATE.set(uid, list);
+// Giới hạn số câu hỏi mỗi người dùng (tránh hết quota miễn phí). Lưu trong DB → dùng chung mọi instance.
+async function rateLimit(uid: number) {
+  const wait = await consume([
+    { key: `ai:min:${uid}`, limit: 8, windowMs: 60_000 },
+    { key: `ai:day:${uid}`, limit: 300, windowMs: 24 * 60 * 60_000 },
+  ]);
+  if (wait) throw new ApiError(429, `Bạn hỏi hơi nhiều, đợi khoảng ${waitText(wait)} rồi hỏi tiếp nhé.`);
 }
 
 export async function ask(uid: number, question: string, history: { role: 'user' | 'assistant'; content: string }[]): Promise<AiAnswer> {
@@ -171,7 +171,7 @@ export async function ask(uid: number, question: string, history: { role: 'user'
   if (hit) return { ...hit.ans, cached: true, usage: { prompt: 0, completion: 0, total: 0 } };
 
   if (!cfg.apiKey) throw new ApiError(503, 'Chưa cấu hình AI_API_KEY. Tạo key miễn phí tại console.groq.com rồi thêm vào .env (xem .env.example).');
-  rateLimit(uid);
+  await rateLimit(uid);
 
   // 3) Chỉ gửi tài liệu đủ liên quan; thêm "tổng quan tháng" chỉ khi không tìm được gì rõ ràng
   const top = hits[0]?.score ?? 0;

@@ -1,6 +1,7 @@
 import { UiProvider } from '@/components/ui';
 import { Nav, PageTitle, ThemeToggle, UserMenu } from '@/components/shell';
 import { TransferBell, TransferProvider } from '@/components/transfers';
+import { AiChatProvider } from '@/components/ai-chat';
 
 // Layout tĩnh (không đọc cookie) để Next prerender + prefetch các trang → chuyển tab tức thì.
 // Việc chặn người chưa đăng nhập do proxy.ts đảm nhiệm; tên người dùng tải qua /api/auth/me.
@@ -8,6 +9,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <UiProvider>
       <TransferProvider>
+        <AiChatProvider>
         <div className="app">
           <aside className="sidebar">
             <div className="wordmark">MiuNyum</div>
@@ -24,6 +26,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </div>
           <Nav variant="bottom" />
         </div>
+        </AiChatProvider>
       </TransferProvider>
     </UiProvider>
   );

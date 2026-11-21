@@ -4,6 +4,19 @@ import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api } from '@/components/ui';
 
+/** Chỉ cho chuyển tới trang trong cùng tên miền.
+ *  Kiểm tra bằng URL thật thay vì so chuỗi: "/\evil.com" hay "/<tab>/evil.com" đều bị trình duyệt hiểu là //evil.com. */
+function safeNext(next: string | null): string {
+  if (!next) return '/';
+  try {
+    const u = new URL(next, window.location.origin);
+    if (u.origin !== window.location.origin) return '/';
+    return u.pathname + u.search + u.hash;
+  } catch {
+    return '/';
+  }
+}
+
 function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
@@ -18,8 +31,7 @@ function LoginForm() {
     setError('');
     try {
       await api('/api/auth/login', { method: 'POST', json: { username, password } });
-      const next = params.get('next');
-      router.replace(next && next.startsWith('/') && !next.startsWith('//') ? next : '/');
+      router.replace(safeNext(params.get('next')));
       router.refresh();
     } catch (err) {
       setError((err as Error).message);

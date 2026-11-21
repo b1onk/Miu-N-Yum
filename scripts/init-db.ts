@@ -23,6 +23,20 @@ async function main() {
   }
   await conn.query(`USE \`${name}\``);
   await conn.query(readFileSync(join(process.cwd(), 'db', 'schema.sql'), 'utf8'));
+
+  // Nâng cấp database cũ: thêm cột còn thiếu (MySQL 8 không hỗ trợ ADD COLUMN IF NOT EXISTS)
+  const migrations: [table: string, column: string, ddl: string][] = [
+    ['users', 'token_version', 'ALTER TABLE users ADD COLUMN token_version INT UNSIGNED NOT NULL DEFAULT 0 AFTER display_name'],
+  ];
+  for (const [table, column, ddl] of migrations) {
+    const [rows] = await conn.query<mysql.RowDataPacket[]>(
+      'SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME = ?',
+      [name, table, column]);
+    if (!rows.length) {
+      await conn.query(ddl);
+      console.log(`  + Đã thêm cột ${table}.${column}`);
+    }
+  }
   await conn.end();
   console.log(`✔ Đã tạo bảng trong database "${name}".`);
   console.log('  Tiếp theo: npm run user:create -- <tên_đăng_nhập> <mật_khẩu> [tên hiển thị]');

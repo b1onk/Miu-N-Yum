@@ -1,7 +1,7 @@
 import 'server-only';
 import { cookies, headers } from 'next/headers';
 import { NextResponse } from 'next/server';
-import { SESSION_COOKIE, bearerToken, verifySession, type SessionPayload } from './session';
+import { SESSION_COOKIE, bearerToken, clearedSessionCookie, verifySession, type SessionPayload } from './session';
 import { query, type RowDataPacket } from './db';
 
 export class ApiError extends Error {
@@ -15,21 +15,27 @@ export async function getSession(): Promise<SessionPayload | null> {
   const token = bearerToken((await headers()).get('authorization')) ?? (await cookies()).get(SESSION_COOKIE)?.value;
   const session = await verifySession(token);
   if (!session) return null;
-  // Đảm bảo tài khoản vẫn còn tồn tại (đã bị xoá thì phiên hết hiệu lực).
+  // Đảm bảo tài khoản còn tồn tại và token chưa bị thu hồi (đổi mật khẩu → token_version tăng).
   // Nhớ kết quả 60 giây để không phải query thêm 1 lần cho mỗi request.
-  const checked = userSeen.get(session.uid);
-  if (checked && Date.now() - checked < USER_CHECK_TTL) return session;
-  const rows = await query<RowDataPacket>('SELECT id FROM users WHERE id = ?', [session.uid]);
+  const cached = userSeen.get(session.uid);
+  if (cached && Date.now() - cached.at < USER_CHECK_TTL) return cached.tv === session.tv ? session : null;
+  const rows = await query<RowDataPacket>('SELECT token_version FROM users WHERE id = ?', [session.uid]);
   if (!rows.length) {
     userSeen.delete(session.uid);
     return null;
   }
-  userSeen.set(session.uid, Date.now());
-  return session;
+  const tv = Number(rows[0].token_version);
+  userSeen.set(session.uid, { tv, at: Date.now() });
+  return tv === session.tv ? session : null;
 }
 
 const USER_CHECK_TTL = 60_000;
-const userSeen = new Map<number, number>();
+const userSeen = new Map<number, { tv: number; at: number }>();
+
+/** Xoá cache kiểm tra tài khoản (gọi ngay sau khi đổi mật khẩu trên instance này). */
+export function forgetUser(uid: number) {
+  userSeen.delete(uid);
+}
 
 type Handler<C> = (req: Request, ctx: C & { user: SessionPayload }) => Promise<Response>;
 
@@ -38,7 +44,12 @@ export function withAuth<C extends object>(fn: Handler<C>) {
   return async (req: Request, ctx: C): Promise<Response> => {
     try {
       const user = await getSession();
-      if (!user) return NextResponse.json({ error: 'Bạn cần đăng nhập.' }, { status: 401 });
+      if (!user) {
+        // Xoá cookie hỏng/đã thu hồi, nếu không proxy vẫn thấy chữ ký hợp lệ và chuyển /login ↔ / mãi
+        const res = NextResponse.json({ error: 'Bạn cần đăng nhập.' }, { status: 401 });
+        res.cookies.set(clearedSessionCookie());
+        return res;
+      }
       return await fn(req, { ...ctx, user });
     } catch (err) {
       return errorResponse(err);
@@ -72,12 +83,44 @@ export function errorResponse(err: unknown): Response {
   return NextResponse.json({ error: 'Lỗi máy chủ. Vui lòng thử lại.' }, { status: 500 });
 }
 
-export async function readJson(req: Request): Promise<Record<string, unknown>> {
+/** Đọc body dạng text, từ chối nếu vượt quá maxBytes (kể cả khi không có Content-Length). */
+export async function readText(req: Request, maxBytes: number): Promise<string> {
+  const tooBig = () => new ApiError(413, 'Dữ liệu gửi lên quá lớn.');
+  const declared = Number(req.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > maxBytes) throw tooBig();
+  if (!req.body) return '';
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel().catch(() => {});
+      throw tooBig();
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+/** Body JSON dạng object. Mặc định tối đa 64 KB — đủ cho mọi form của app. */
+export async function readJson(req: Request, { maxBytes = 64 * 1024 } = {}): Promise<Record<string, unknown>> {
+  const text = await readText(req, maxBytes);
   try {
-    const body = await req.json();
+    const body = JSON.parse(text);
     if (body && typeof body === 'object' && !Array.isArray(body)) return body as Record<string, unknown>;
   } catch {}
   throw new ApiError(400, 'Dữ liệu gửi lên không hợp lệ.');
+}
+
+/** IP người gọi. Trên Netlify dùng header do Netlify tự đặt; nơi khác X-Forwarded-For có thể bị giả mạo
+ *  nên các giới hạn quan trọng không được chỉ dựa vào IP. */
+export function clientIp(req: Request): string {
+  return req.headers.get('x-nf-client-connection-ip')
+    || req.headers.get('x-forwarded-for')?.split(',')[0].trim()
+    || 'local';
 }
 
 export function str(v: unknown, field: string, { max = 100, required = false } = {}): string {

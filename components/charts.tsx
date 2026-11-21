@@ -32,7 +32,9 @@ export function ColumnChart({ data, series, format, height = 180, labelEvery = 1
           </div>
         ))}
         {h && hover !== null && (
-          <div className="viz-tip" style={{ left: `${((hover + 0.5) / data.length) * 100}%` }}>
+          // Gần mép trái/phải thì neo tooltip vào mép để không tràn ra ngoài (gây cuộn ngang trên điện thoại)
+          <div className={'viz-tip' + ((hover + 0.5) / data.length < 0.25 ? ' edge-l' : (hover + 0.5) / data.length > 0.75 ? ' edge-r' : '')}
+            style={{ left: `${((hover + 0.5) / data.length) * 100}%` }}>
             <b>{h.tip ?? h.label}</b>
             {h.values.map((v, j) => (
               <div key={j}>{series.length > 1 && <i style={{ background: SERIES[j] }} />}{series[j]}: <b>{format(v)}</b></div>

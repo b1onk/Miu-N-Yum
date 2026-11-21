@@ -489,3 +489,73 @@ table.data .muted{color:var(--muted)}
 }
 .oi{display:flex;justify-content:space-between;gap:12px}
 .oi .muted{color:var(--muted)}
+
+/* ===== Bong bóng trợ lý AI (components/ai-chat.tsx) ===== */
+:root{--fab-gap:24px;--fab-size:56px;--fab-bottom:calc(var(--fab-gap) + env(safe-area-inset-bottom))}
+.ai-fab{position:fixed;right:calc(var(--fab-gap) + env(safe-area-inset-right));bottom:var(--fab-bottom);z-index:25;width:var(--fab-size);height:var(--fab-size);border-radius:50%;border:0;background:var(--brand);color:#fff;display:grid;place-items:center;cursor:pointer;box-shadow:var(--shadow-pop);-webkit-tap-highlight-color:transparent;transition:background .2s var(--ease),transform .2s var(--ease)}
+.ai-fab:hover{background:var(--brand-hover)}
+.ai-fab:active{transform:scale(.95)}
+.ai-fab svg{transition:transform .25s var(--ease)}
+.ai-fab.open svg{transform:rotate(90deg)}
+.ai-fab-dot{position:absolute;top:4px;right:4px;width:12px;height:12px;border-radius:50%;background:var(--red);border:2px solid var(--bg)}
+.ai-fab-dot.busy{background:var(--amber);animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.35}}
+.ai-float{position:fixed;right:calc(var(--fab-gap) + env(safe-area-inset-right));bottom:calc(var(--fab-bottom) + var(--fab-size) + 12px);z-index:26;width:380px;max-width:calc(100vw - 2 * var(--fab-gap));height:min(600px,calc(100dvh - var(--fab-bottom) - var(--fab-size) - 36px));display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow-pop);overflow:hidden;transform-origin:bottom right;animation:float-in .22s var(--ease)}
+.ai-float:focus{outline:0}
+@keyframes float-in{from{opacity:0;scale:.94;translate:0 10px}}
+.ai-float-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 10px 12px 16px;border-bottom:1px solid var(--line);flex:none}
+.ai-float-head h2{font-size:17px;margin:0;line-height:1.2}
+.ai-float-sub{font-size:12px;color:var(--muted)}
+.ai-float-actions{display:flex;align-items:center;gap:4px}
+.ai-float-body{flex:1;min-height:0;display:flex;flex-direction:column;padding:10px 12px 12px}
+.ai-float-body>.error-box{margin-bottom:8px}
+.ai-float-body>.empty{flex:1;display:grid;place-items:center;border:0}
+.chat.compact{flex:1;min-height:0;max-height:none;padding:10px}
+.chat.compact .bubble{max-width:94%;font-size:13.5px;padding:8px 12px}
+.chat.compact .suggest{width:100%}
+.chat-input .btn{flex:none}
+.msg.limited .bubble{background:var(--amber-soft);border-color:var(--amber-line);border-left-color:var(--amber);color:var(--amber)}
+/* bảng điều hướng dưới đáy (≤760px): bong bóng nằm trên thanh tab */
+@media(max-width:760px){
+  :root{--fab-gap:14px;--fab-size:52px;--fab-bottom:calc(72px + env(safe-area-inset-bottom))}
+  .content{padding-bottom:calc(140px + env(safe-area-inset-bottom))}
+}
+/* Điện thoại: khung chat full màn hình, bám theo visualViewport để bàn phím không che ô nhập */
+@media(max-width:639px){
+  .ai-float{inset:auto 0 auto 0;top:var(--vv-top,0);width:100%;max-width:none;height:var(--vv-h,100dvh);border:0;border-radius:0;z-index:36;animation:sheet-in .26s var(--ease);padding-top:env(safe-area-inset-top)}
+  .ai-float-head{min-height:56px}
+  .ai-float-head .icon-btn{width:44px;height:44px}
+  .ai-float-body{padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+  .ai-fab.open{display:none}
+}
+@keyframes sheet-in{from{translate:0 24px;opacity:0}}
+
+/* ===== Mobile: vùng bấm ≥44px, chữ ô nhập ≥16px (iOS không tự zoom), không tràn ngang ===== */
+html,body{overflow-x:clip}
+.viz-tip.edge-l{transform:none}
+.viz-tip.edge-r{transform:translateX(-100%)}
+@media(max-width:760px){
+  .icon-btn{width:44px;height:44px}
+  .topbar-actions{gap:0}
+  .user-compact{gap:0}
+  .chat-input .input,.fb-line .input,.recipe-row .input,.filters input,.filters select,.field select,.input{font-size:16px}
+  .chat-input .input{height:44px}
+  .filters input{height:44px}
+  .toggle button{height:40px}
+  .tabs button{height:40px}
+  .chips .btn{height:40px}
+  .btn.small{height:38px;padding:0 12px}
+  .theme-seg button{height:36px}
+  .line button,.fb-del{width:40px;height:40px}
+  .suggest{min-height:40px;padding:8px 12px}
+  .star-input button{padding:6px;font-size:26px}
+  input[type=checkbox]{width:20px;height:20px}
+  .chat{max-height:60dvh}
+  .tx-panel,.tx-bell.compact .tx-panel{max-height:70dvh}
+  .modal{max-height:calc(100dvh - 24px);overflow:auto}
+  .modal.wide{max-height:calc(100dvh - 24px)}
+  .login-card{padding:24px 20px}
+  .login-page{min-height:100dvh}
+  .table-wrap{-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+  .bubble{max-width:94%}
+}

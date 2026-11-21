@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { ResultSetHeader } from 'mysql2';
 import { query, transaction, type RowDataPacket } from '@/lib/db';
-import { ApiError, withAuth } from '@/lib/api';
+import { ApiError, readText, withAuth } from '@/lib/api';
 
 // GET: xuất toàn bộ dữ liệu thành JSON
 export const GET = withAuth(async () => {
@@ -35,6 +35,10 @@ export const GET = withAuth(async () => {
   });
 });
 
+// Netlify Functions nhận body tối đa ~6 MB; giới hạn số dòng để 1 lần nhập không chạy quá thời gian
+const MAX_BACKUP_BYTES = 5 * 1024 * 1024;
+const MAX_ROWS = 20_000;
+
 const n = (v: unknown) => Math.max(0, Math.floor(Number(v) || 0));
 const s = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
 
@@ -53,13 +57,19 @@ function toDateTime(v: unknown): string {
 // POST: nhập file sao lưu (cả file JSON của app cũ). Thay thế khách hàng, thực đơn, đơn hàng.
 export const POST = withAuth(async (req, { user }) => {
   let parsed: Record<string, unknown> | unknown[];
+  const text = await readText(req, MAX_BACKUP_BYTES);
   try {
-    parsed = await req.json();
+    parsed = JSON.parse(text);
   } catch {
     throw new ApiError(400, 'File không hợp lệ.');
   }
   const obj = (Array.isArray(parsed) ? { customers: parsed } : parsed) as Record<string, unknown>;
   if (!Array.isArray(obj.customers)) throw new ApiError(400, 'File không có danh sách khách hàng.');
+  for (const key of ['customers', 'menu', 'orders'] as const) {
+    if (Array.isArray(obj[key]) && (obj[key] as unknown[]).length > MAX_ROWS) {
+      throw new ApiError(413, `File sao lưu có quá nhiều dòng (${key} tối đa ${MAX_ROWS}).`);
+    }
+  }
 
   const result = await transaction(async (conn) => {
     const idMap = new Map<string, number>();
@@ -86,7 +96,7 @@ export const POST = withAuth(async (req, { user }) => {
       await conn.query('DELETE FROM orders');
       for (const o of obj.orders as Record<string, unknown>[]) {
         if (!o || typeof o.name !== 'string') continue;
-        const items = (Array.isArray(o.items) ? o.items : [])
+        const items = (Array.isArray(o.items) ? o.items.slice(0, 200) : [])
           .filter((l: Record<string, unknown>) => l && typeof l.name === 'string')
           .map((l: Record<string, unknown>) => ({ name: s(l.name, 100), price: n(l.price), qty: Math.max(1, n(l.qty)) }));
         const itemsTotal = items.reduce((t: number, l: { price: number; qty: number }) => t + l.price * l.qty, 0);

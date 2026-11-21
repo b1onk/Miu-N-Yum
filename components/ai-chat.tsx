@@ -1,10 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { AiAnswer } from '@/lib/types';
-import { Empty, api, useApi } from './ui';
+import { Icon } from './icons';
+import { Empty, HttpError, api, useApi } from './ui';
 
-interface Msg { role: 'user' | 'assistant'; content: string; meta?: AiAnswer; error?: boolean }
+interface Msg { role: 'user' | 'assistant'; content: string; meta?: AiAnswer; error?: boolean; limited?: boolean }
+interface AiStatus { configured: boolean; model: string; provider: string }
 
 const SUGGEST = [
   'Món nào đang là trend tháng này?',
@@ -14,6 +16,62 @@ const SUGGEST = [
   'Tuần tới nên nhập thêm nguyên liệu gì?',
   'Món nào lãi thấp cần chỉnh giá?',
 ];
+
+/* ---------- Trạng thái hội thoại dùng chung ----------
+ * Đặt ở layout nhóm (app) nên lịch sử còn nguyên khi đóng/mở bong bóng, chuyển trang,
+ * và dùng chung giữa bong bóng nổi với tab "Trợ lý AI" ở trang Cố vấn. */
+interface ChatCtx {
+  msgs: Msg[];
+  busy: boolean;
+  send: (q: string) => void;
+  clear: () => void;
+  /** Số khung chat đầy đủ đang hiện trên trang (tab AI ở Cố vấn) — khi > 0 thì ẩn bong bóng. */
+  inline: number;
+  setInline: (fn: (n: number) => number) => void;
+}
+const Ctx = createContext<ChatCtx | null>(null);
+
+function useChat(): ChatCtx {
+  const c = useContext(Ctx);
+  if (!c) throw new Error('useChat must be used inside <AiChatProvider>');
+  return c;
+}
+
+export function AiChatProvider({ children }: { children: ReactNode }) {
+  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [inline, setInline] = useState(0);
+  const busyRef = useRef(false);
+  const msgsRef = useRef<Msg[]>([]);
+  msgsRef.current = msgs;
+
+  const send = useCallback(async (q: string) => {
+    const question = q.trim();
+    if (!question || busyRef.current) return;
+    const history = msgsRef.current.filter((m) => !m.error && !m.meta?.out_of_scope).map((m) => ({ role: m.role, content: m.content }));
+    setMsgs((m) => [...m, { role: 'user', content: question }]);
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      const r = await api<AiAnswer>('/api/ai/ask', { method: 'POST', json: { question, history } });
+      setMsgs((m) => [...m, { role: 'assistant', content: r.answer, meta: r }]);
+    } catch (e) {
+      const limited = e instanceof HttpError && e.status === 429;
+      setMsgs((m) => [...m, { role: 'assistant', content: (e as Error).message, error: true, limited }]);
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }, []);
+  const clear = useCallback(() => { if (!busyRef.current) setMsgs([]); }, []);
+
+  return (
+    <Ctx.Provider value={{ msgs, busy, send, clear, inline, setInline }}>
+      {children}
+      <ChatBubble />
+    </Ctx.Provider>
+  );
+}
 
 /** Hiện câu trả lời: giữ xuống dòng, in đậm **…**, tô nguồn [n]. */
 function Rich({ text }: { text: string }) {
@@ -31,61 +89,37 @@ function Rich({ text }: { text: string }) {
   );
 }
 
-export function AiChat() {
-  const status = useApi<{ configured: boolean; model: string; provider: string }>('/api/ai/status');
-  const [msgs, setMsgs] = useState<Msg[]>([]);
+/** Danh sách tin nhắn + ô nhập. Dùng cho cả khung đầy đủ và bong bóng nổi. */
+function Conversation({ status, inputRef, compact }: { status: AiStatus; inputRef?: RefObject<HTMLInputElement | null>; compact?: boolean }) {
+  const { msgs, busy, send } = useChat();
   const [input, setInput] = useState('');
-  const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, [msgs, busy]);
 
-  const send = async (q: string) => {
-    const question = q.trim();
-    if (!question || busy) return;
-    const history = msgs.filter((m) => !m.error && !m.meta?.out_of_scope).map((m) => ({ role: m.role, content: m.content }));
-    setMsgs((m) => [...m, { role: 'user', content: question }]);
+  const submit = (q: string) => {
+    if (!q.trim() || busy) return;
+    send(q);
     setInput('');
-    setBusy(true);
-    try {
-      const r = await api<AiAnswer>('/api/ai/ask', { method: 'POST', json: { question, history } });
-      setMsgs((m) => [...m, { role: 'assistant', content: r.answer, meta: r }]);
-    } catch (e) {
-      setMsgs((m) => [...m, { role: 'assistant', content: (e as Error).message, error: true }]);
-    } finally {
-      setBusy(false);
-    }
   };
 
-  if (!status.data) return <Empty title="Đang tải…" />;
   return (
-    <section className="panel ai">
-      <div className="section-title">
-        <div>
-          <h2>Trợ lý AI</h2>
-          <p className="sub" style={{ margin: '4px 0 0' }}>Chỉ trả lời dựa trên dữ liệu của quán trong app, có ghi nguồn và tự kiểm tra số liệu.</p>
-        </div>
-        {status.data.configured && <span className="muted-chip">{status.data.model}</span>}
-      </div>
-
-      {!status.data.configured && (
-        <div className="error-box" style={{ background: 'var(--amber-soft)', color: 'var(--amber)', borderColor: 'var(--amber-line)' }}>
-          Chưa bật AI. Tạo API key miễn phí tại console.groq.com (không cần thẻ) rồi thêm <b>AI_API_KEY=…</b> vào file .env (hoặc biến môi trường trên Netlify) và khởi động lại app.
-        </div>
-      )}
-
-      <div className="chat">
+    <>
+      <div className={'chat' + (compact ? ' compact' : '')} aria-live="polite">
         {!msgs.length && (
           <div className="chat-empty">
             <div className="hint">Thử hỏi:</div>
             <div className="chip-list">
-              {SUGGEST.map((s) => <button key={s} type="button" className="suggest" disabled={!status.data!.configured} onClick={() => send(s)}>{s}</button>)}
+              {(compact ? SUGGEST.slice(0, 4) : SUGGEST).map((s) => (
+                <button key={s} type="button" className="suggest" disabled={!status.configured} onClick={() => submit(s)}>{s}</button>
+              ))}
             </div>
           </div>
         )}
         {msgs.map((m, i) => (
-          <div key={i} className={'msg ' + m.role + (m.error ? ' error' : '')}>
+          <div key={i} className={'msg ' + m.role + (m.error ? (m.limited ? ' limited' : ' error') : '')}>
             <div className="bubble">
               {m.role === 'assistant' ? <Rich text={m.content} /> : m.content}
+              {m.limited && <div className="ai-usage">Đợi một lát rồi hỏi lại nhé.</div>}
               {m.meta && !m.meta.out_of_scope && (
                 <>
                   {!!m.meta.sources.length && (
@@ -110,12 +144,154 @@ export function AiChat() {
         <div ref={end} />
       </div>
 
-      <form className="chat-input" onSubmit={(e) => { e.preventDefault(); send(input); }}>
-        <input className="input" placeholder="Hỏi về doanh thu, món, feedback, nhập kho, dự báo…" maxLength={500}
-          value={input} onChange={(e) => setInput(e.target.value)} disabled={!status.data.configured} />
-        <button className="btn primary" type="submit" disabled={busy || !input.trim() || !status.data.configured}>Gửi</button>
+      <form className="chat-input" onSubmit={(e) => { e.preventDefault(); submit(input); }}>
+        <input ref={inputRef} className="input" placeholder={compact ? 'Hỏi về doanh thu, món, kho…' : 'Hỏi về doanh thu, món, feedback, nhập kho, dự báo…'}
+          maxLength={500} aria-label="Câu hỏi cho trợ lý AI" enterKeyHint="send"
+          value={input} onChange={(e) => setInput(e.target.value)} disabled={!status.configured} />
+        <button className="btn primary" type="submit" disabled={busy || !input.trim() || !status.configured}>Gửi</button>
       </form>
+    </>
+  );
+}
+
+function NotConfigured() {
+  return (
+    <div className="error-box" style={{ background: 'var(--amber-soft)', color: 'var(--amber)', borderColor: 'var(--amber-line)' }}>
+      Chưa bật AI. Tạo API key miễn phí tại console.groq.com (không cần thẻ) rồi thêm <b>AI_API_KEY=…</b> vào file .env (hoặc biến môi trường trên Netlify) và khởi động lại app.
+    </div>
+  );
+}
+
+/** Khung chat đầy đủ (tab "Trợ lý AI" ở trang Cố vấn). */
+export function AiChat() {
+  const status = useApi<AiStatus>('/api/ai/status');
+  const { setInline } = useChat();
+  useEffect(() => {
+    setInline((n) => n + 1);
+    return () => setInline((n) => n - 1);
+  }, [setInline]);
+
+  if (!status.data) return <Empty title="Đang tải…" />;
+  return (
+    <section className="panel ai">
+      <div className="section-title">
+        <div>
+          <h2>Trợ lý AI</h2>
+          <p className="sub" style={{ margin: '4px 0 0' }}>Chỉ trả lời dựa trên dữ liệu của quán trong app, có ghi nguồn và tự kiểm tra số liệu.</p>
+        </div>
+        {status.data.configured && <span className="muted-chip">{status.data.model}</span>}
+      </div>
+      {!status.data.configured && <NotConfigured />}
+      <Conversation status={status.data} />
       <p className="footnote">AI có thể sai. Câu trả lời chỉ dựa trên dữ liệu đã tổng hợp (cập nhật mỗi 5 phút); số liệu chính thức xem ở trang Báo cáo. Tên, SĐT, địa chỉ khách không được gửi cho AI.</p>
     </section>
+  );
+}
+
+/* ---------- Bong bóng chat nổi ---------- */
+const MOBILE = '(max-width: 639px)';
+
+function ChatBubble() {
+  const { msgs, busy, clear, inline } = useChat();
+  const [open, setOpen] = useState(false);
+  const [seen, setSeen] = useState(0); // số tin đã xem, để hiện chấm báo có trả lời mới
+  const btn = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const hidden = inline > 0;
+
+  // Mở lần đầu mới tải trạng thái AI (không gọi API trên mọi trang khi chưa cần)
+  const [wanted, setWanted] = useState(false);
+  const status = useApi<AiStatus>(wanted ? '/api/ai/status' : null);
+
+  const close = useCallback((refocus = true) => {
+    setOpen(false);
+    if (refocus) requestAnimationFrame(() => btn.current?.focus());
+  }, []);
+
+  useEffect(() => { if (open) setSeen(msgs.length); }, [open, msgs.length]);
+  // Trang có khung chat đầy đủ thì thu bong bóng lại
+  useEffect(() => { if (hidden) setOpen(false); }, [hidden]);
+
+  // Focus ô nhập khi mở (sau khi trạng thái AI tải xong)
+  useEffect(() => {
+    if (!open) return;
+    const id = requestAnimationFrame(() => {
+      if (input.current && !input.current.disabled) input.current.focus({ preventScroll: true });
+      else panel.current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [open, status.data]);
+
+  // Esc để đóng (nhường cho hộp thoại xác nhận nếu đang mở)
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('.modal-back')) close();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, close]);
+
+  // Điện thoại: khung chat chiếm đúng phần nhìn thấy (trừ bàn phím ảo) và khoá cuộn trang phía sau
+  useEffect(() => {
+    if (!open || !matchMedia(MOBILE).matches) return;
+    const vv = window.visualViewport;
+    const el = panel.current;
+    const fit = () => {
+      if (!el || !vv) return;
+      el.style.setProperty('--vv-h', `${vv.height}px`);
+      el.style.setProperty('--vv-top', `${vv.offsetTop}px`);
+    };
+    fit();
+    vv?.addEventListener('resize', fit);
+    vv?.addEventListener('scroll', fit);
+    const prev = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    return () => {
+      vv?.removeEventListener('resize', fit);
+      vv?.removeEventListener('scroll', fit);
+      document.documentElement.style.overflow = prev;
+    };
+  }, [open]);
+
+  if (hidden) return null;
+  const unread = !open && msgs.length > seen;
+  const label = open ? 'Đóng trợ lý AI' : 'Mở trợ lý AI';
+
+  return (
+    <>
+      {open && (
+        <div ref={panel} id="ai-float" className="ai-float" role="dialog" aria-modal="false" aria-labelledby="ai-float-title" tabIndex={-1}>
+          <div className="ai-float-head">
+            <div>
+              <h2 id="ai-float-title">Trợ lý AI</h2>
+              <div className="ai-float-sub">Trả lời từ dữ liệu của quán</div>
+            </div>
+            <div className="ai-float-actions">
+              {!!msgs.length && (
+                <button type="button" className="btn ghost small" onClick={() => { clear(); input.current?.focus(); }} disabled={busy}>Hội thoại mới</button>
+              )}
+              <button type="button" className="icon-btn" onClick={() => close()} aria-label="Đóng trợ lý AI" title="Đóng (Esc)"><Icon name="x" /></button>
+            </div>
+          </div>
+          <div className="ai-float-body">
+            {!status.data ? <Empty title={status.error || 'Đang tải…'} /> : (
+              <>
+                {!status.data.configured && <NotConfigured />}
+                <Conversation status={status.data} inputRef={input} compact />
+              </>
+            )}
+          </div>
+        </div>
+      )}
+      <button ref={btn} type="button" className={'ai-fab' + (open ? ' open' : '')} aria-label={label} title={label}
+        aria-expanded={open} aria-controls="ai-float" aria-haspopup="dialog"
+        onClick={() => { if (open) close(false); else { setWanted(true); setOpen(true); } }}>
+        <Icon name={open ? 'x' : 'chat'} size={24} />
+        {busy && !open && <span className="ai-fab-dot busy" aria-hidden="true" />}
+        {unread && !busy && <span className="ai-fab-dot" aria-hidden="true" />}
+      </button>
+    </>
   );
 }

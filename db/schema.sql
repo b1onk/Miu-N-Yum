@@ -5,6 +5,8 @@ CREATE TABLE IF NOT EXISTS users (
   username VARCHAR(50) NOT NULL UNIQUE,
   password_hash VARCHAR(100) NOT NULL,
   display_name VARCHAR(100) NOT NULL DEFAULT '',
+  -- Tăng lên khi đổi mật khẩu → mọi phiên đăng nhập cũ hết hiệu lực
+  token_version INT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -118,4 +120,13 @@ CREATE TABLE IF NOT EXISTS recipe_items (
   PRIMARY KEY (menu_item_id, ingredient_id),
   CONSTRAINT fk_recipe_menu FOREIGN KEY (menu_item_id) REFERENCES menu_items(id) ON DELETE CASCADE,
   CONSTRAINT fk_recipe_ingredient FOREIGN KEY (ingredient_id) REFERENCES ingredients(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Đếm số lần thử (đăng nhập sai, hỏi AI) dùng chung cho mọi instance serverless.
+-- reset_at = thời điểm (ms epoch) cửa sổ đếm hết hạn.
+CREATE TABLE IF NOT EXISTS rate_limits (
+  k VARCHAR(191) NOT NULL PRIMARY KEY,
+  hits INT UNSIGNED NOT NULL DEFAULT 0,
+  reset_at BIGINT UNSIGNED NOT NULL,
+  INDEX idx_rate_limits_reset (reset_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

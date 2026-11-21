@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.miunyum.app"
@@ -24,8 +24,9 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-secure-store"
+      "expo-sharing"
     ],
-    "scheme": "miunyum"
+    "scheme": "miunyum",
+    "backgroundColor": "#f6f5f1"
   }
 }

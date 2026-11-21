@@ -74,21 +74,30 @@ components/     Thành phần giao diện dùng chung
 lib/            Kết nối CSDL, xác thực, nghiệp vụ tích điểm, báo cáo
 db/schema.sql   Cấu trúc cơ sở dữ liệu
 scripts/        Khởi tạo CSDL và quản lý tài khoản
-mobile/         App điện thoại (React Native + Expo), dùng chung API và MySQL
+mobile/         App điện thoại (Expo + WebView), mở bản web nên giống hệt web
 ```
 
-## App mobile (React Native)
+## App mobile (Android / iOS)
 
-Thư mục `mobile/` là app Android/iOS viết bằng React Native (Expo). App **không** kết nối thẳng MySQL mà gọi vào API của bản web, nên dữ liệu dùng chung hoàn toàn với web. App đăng nhập bằng token (header `Authorization: Bearer`), web vẫn dùng cookie như cũ.
+Thư mục `mobile/` là app Expo **bọc bản web trong WebView**: mở đúng trang web MiuNyum đã deploy, nên giao diện và chức năng trên điện thoại **giống hệt web** (kể cả Cố vấn/AI, dự báo, chuyển khoản…). Sửa web là app cập nhật theo, không cần phát hành lại app.
+
+App bổ sung những phần WebView không tự làm được:
+- **Xuất Excel / Xuất JSON**: tải file rồi mở hộp thoại chia sẻ để lưu hoặc gửi đi.
+- **In / PDF**: mở hộp thoại in của hệ điều hành (có "Lưu thành PDF").
+- **Nút Back Android** lùi trang trong app; link ngoài (điện thoại, email, trang khác) mở bằng app của máy.
+- Màu thanh trạng thái / vùng tai thỏ theo chế độ sáng – tối của web; màn hình "Thử lại" khi mất mạng.
 
 ```bash
 cd mobile
 npm install
-cp .env.example .env      # sửa EXPO_PUBLIC_API_URL thành địa chỉ máy chủ web
+cp .env.example .env      # sửa EXPO_PUBLIC_WEB_URL thành địa chỉ web
 npx expo start            # quét QR bằng app Expo Go trên điện thoại
 ```
 
-Chạy web local cho điện thoại thật dùng: `npm run dev -- -H 0.0.0.0` rồi đặt `EXPO_PUBLIC_API_URL=http://<IP-LAN>:3000`.
+Chạy web local cho điện thoại thật dùng: `npm run dev -- -H 0.0.0.0` rồi đặt `EXPO_PUBLIC_WEB_URL=http://<IP-LAN>:3000`.
+Build file cài đặt: `npx eas build -p android` (APK/AAB) hoặc `-p ios`.
+
+Ngoài ra web đã có manifest PWA: trên điện thoại có thể "Thêm vào Màn hình chính" để dùng như app mà không cần cài.
 
 ---
 

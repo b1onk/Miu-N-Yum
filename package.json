@@ -8,7 +8,8 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "db:init": "tsx scripts/init-db.ts",
-    "user:create": "tsx scripts/create-user.ts"
+    "user:create": "tsx scripts/create-user.ts",
+    "transfer:test": "tsx scripts/fake-transfer.ts"
   },
   "dependencies": {
     "bcryptjs": "3.0.2",

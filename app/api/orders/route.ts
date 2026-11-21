@@ -3,6 +3,7 @@ import type { ResultSetHeader } from 'mysql2';
 import { query, transaction, type RowDataPacket } from '@/lib/db';
 import { ApiError, int, readJson, str, withAuth } from '@/lib/api';
 import { earnPoints } from '@/lib/orders';
+import { safe } from '@/lib/analytics';
 
 export const GET = withAuth(async (req) => {
   const url = new URL(req.url);
@@ -17,10 +18,19 @@ export const GET = withAuth(async (req) => {
     ? await query<RowDataPacket>(
         'SELECT order_id, menu_item_id, name, price, qty FROM order_items WHERE order_id IN (?) ORDER BY id', [ids])
     : [];
+  const feedback = ids.length
+    ? await safe(() => query<RowDataPacket>(
+        'SELECT order_id, menu_item_id, item_name, rating, comment FROM feedback WHERE order_id IN (?) ORDER BY id', [ids]),
+      [] as RowDataPacket[])
+    : [];
   const [pending] = await query<RowDataPacket>(
     'SELECT COUNT(*) AS count, COALESCE(SUM(total), 0) AS total FROM orders WHERE points_added = 0 AND total > 0');
   return NextResponse.json({
-    orders: orders.map((o) => ({ ...o, items: items.filter((i) => i.order_id === o.id) })),
+    orders: orders.map((o) => ({
+      ...o,
+      items: items.filter((i) => i.order_id === o.id),
+      feedback: feedback.filter((f) => f.order_id === o.id),
+    })),
     pending: { count: Number(pending.count), total: Number(pending.total) },
   });
 });

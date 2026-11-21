@@ -75,3 +75,47 @@ CREATE TABLE IF NOT EXISTS stock_imports (
   CONSTRAINT fk_imports_ingredient FOREIGN KEY (ingredient_id) REFERENCES ingredients(id) ON DELETE RESTRICT,
   CONSTRAINT fk_imports_user FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Tiền chuyển khoản vào tài khoản ngân hàng, nhận qua webhook SePay
+CREATE TABLE IF NOT EXISTS bank_transfers (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  provider_id BIGINT UNSIGNED NOT NULL UNIQUE,
+  gateway VARCHAR(50) NOT NULL DEFAULT '',
+  account_number VARCHAR(30) NOT NULL DEFAULT '',
+  amount BIGINT UNSIGNED NOT NULL,
+  content VARCHAR(500) NOT NULL DEFAULT '',
+  reference_code VARCHAR(100) NOT NULL DEFAULT '',
+  transferred_at DATETIME NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_transfers_time (transferred_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Feedback của khách: theo đơn và/hoặc theo từng món (menu_item_id NULL = nhận xét chung cho đơn)
+CREATE TABLE IF NOT EXISTS feedback (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  order_id INT UNSIGNED NULL,
+  customer_id INT UNSIGNED NULL,
+  customer_name VARCHAR(100) NOT NULL DEFAULT '',
+  menu_item_id INT UNSIGNED NULL,
+  item_name VARCHAR(100) NOT NULL DEFAULT '',
+  rating TINYINT UNSIGNED NOT NULL,
+  comment VARCHAR(500) NOT NULL DEFAULT '',
+  created_by INT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_feedback_created (created_at),
+  INDEX idx_feedback_item (item_name),
+  CONSTRAINT fk_feedback_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE SET NULL,
+  CONSTRAINT fk_feedback_customer FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE SET NULL,
+  CONSTRAINT fk_feedback_menu FOREIGN KEY (menu_item_id) REFERENCES menu_items(id) ON DELETE SET NULL,
+  CONSTRAINT fk_feedback_user FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Định lượng khẩu phần: lượng nguyên liệu cho 1 phần của mỗi món (đơn vị theo nguyên liệu)
+CREATE TABLE IF NOT EXISTS recipe_items (
+  menu_item_id INT UNSIGNED NOT NULL,
+  ingredient_id INT UNSIGNED NOT NULL,
+  quantity DECIMAL(14,4) NOT NULL,
+  PRIMARY KEY (menu_item_id, ingredient_id),
+  CONSTRAINT fk_recipe_menu FOREIGN KEY (menu_item_id) REFERENCES menu_items(id) ON DELETE CASCADE,
+  CONSTRAINT fk_recipe_ingredient FOREIGN KEY (ingredient_id) REFERENCES ingredients(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

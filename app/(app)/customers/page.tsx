@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { THRESHOLD, type Customer } from '@/lib/types';
 import { Empty, api, money, useApi, useUi } from '@/components/ui';
+import { FeedbackHistoryModal, Stars } from '@/components/feedback';
 
 export default function CustomersPage() {
   const { data, error, reload } = useApi<Customer[]>('/api/customers');
@@ -11,6 +12,7 @@ export default function CustomersPage() {
   const [initial, setInitial] = useState('0');
   const [search, setSearch] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
+  const [fbFor, setFbFor] = useState<Customer | null>(null);
   const customers = data ?? [];
 
   const run = async (fn: () => Promise<string | void>) => {
@@ -149,7 +151,7 @@ export default function CustomersPage() {
               return (
                 <article key={c.id} className={'customer' + (ready ? ' ready' : '')}>
                   <div>
-                    <div className="customer-name">{c.name}</div>
+                    <div className="customer-name">{c.name} <Stars value={c.avg_rating} count={c.feedback_count} /></div>
                     <div className="customer-meta">
                       {ready ? `Đang chờ đổi ${c.pending} lượt quà` : `Còn ${money(THRESHOLD - c.balance)} để đạt sao tiếp theo`}
                     </div>
@@ -163,6 +165,7 @@ export default function CustomersPage() {
                     <div className="customer-buttons">
                       {ready && <button className="btn primary small" onClick={() => redeem(c)}>Đổi quà</button>}
                       <button className="btn secondary small" onClick={() => addMoney(c)}>Cộng tiền</button>
+                      <button className="btn ghost small" onClick={() => setFbFor(c)}>Feedback</button>
                       <button className="btn ghost small" onClick={() => rename(c)}>Sửa tên</button>
                       <button className="btn danger small" onClick={() => remove(c)}>Xoá</button>
                     </div>
@@ -173,6 +176,11 @@ export default function CustomersPage() {
           </div>
         </section>
       </main>
+      {fbFor && (
+        <FeedbackHistoryModal title={`Feedback · ${fbFor.name}`}
+          query={`customerId=${fbFor.id}&customer=${encodeURIComponent(fbFor.name)}`}
+          addFor={{ customerId: fbFor.id, customerName: fbFor.name }} onClose={() => setFbFor(null)} onChanged={reload} />
+      )}
     </>
   );
 }

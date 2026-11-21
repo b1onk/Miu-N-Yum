@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { Customer, MenuItem, Order } from '@/lib/types';
 import { Empty, api, dateTimeVi, money, useApi, useUi } from '@/components/ui';
+import { OrderFeedbackModal } from '@/components/feedback';
 
 interface DraftLine { menuId: number; name: string; price: number; qty: number }
 interface OrdersResponse { orders: Order[]; pending: { count: number; total: number } }
@@ -31,6 +32,7 @@ export default function OrdersPage() {
   const [note, setNote] = useState('');
   const [earn, setEarn] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [fbOrder, setFbOrder] = useState<Order | null>(null);
 
   const menuList = menu.data ?? [];
   const selectedMenu = menuList.find((m) => String(m.id) === lineMenu) ?? menuList[0];
@@ -210,6 +212,11 @@ export default function OrdersPage() {
                     {o.customer_name}
                     {o.custom_amount > 0 && <span className="badge">Tiền custom</span>}
                     {o.points_added > 0 && <span className="badge ok">Đã tích điểm</span>}
+                    {!!o.feedback?.length && (
+                      <span className="badge fb" title={o.feedback.map((f) => `${f.item_name || 'Cả đơn'}: ${f.rating}★${f.comment ? ' – ' + f.comment : ''}`).join(' · ')}>
+                        ★ {Math.round((o.feedback.reduce((s, f) => s + f.rating, 0) / o.feedback.length) * 10) / 10}
+                      </span>
+                    )}
                   </div>
                   <div className="customer-meta">
                     {dateTimeVi(o.created_at)}{o.phone && <> · {o.phone}</>}
@@ -225,14 +232,21 @@ export default function OrdersPage() {
                   <div style={{ color: 'var(--muted)' }}>(Tiền món {money(o.items_total)} không tính vì đã nhập custom)</div>
                 )}
               </div>
+              {o.feedback?.some((f) => f.comment) && (
+                <div className="order-fb">
+                  {o.feedback.filter((f) => f.comment).map((f, i) => <div key={i}><b>{f.item_name || 'Cả đơn'}</b> {f.rating}★ · “{f.comment}”</div>)}
+                </div>
+              )}
               <div className="customer-buttons" style={{ margin: 0 }}>
                 {!o.points_added && o.total > 0 && <button className="btn primary small" onClick={() => earnOne(o)}>Tích điểm</button>}
+                <button className="btn ghost small" onClick={() => setFbOrder(o)}>{o.feedback?.length ? 'Sửa feedback' : 'Feedback'}</button>
                 <button className="btn danger small" onClick={() => remove(o)}>Xoá đơn</button>
               </div>
             </article>
           ))}
         </div>
       </section>
+      {fbOrder && <OrderFeedbackModal order={fbOrder} onClose={() => setFbOrder(null)} onSaved={() => orders.reload()} />}
     </main>
   );
 }

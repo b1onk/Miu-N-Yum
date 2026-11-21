@@ -12,7 +12,8 @@ const TABS: { href: string; label: string; short: string; icon: IconName; data: 
   { href: '/customers', label: 'Khách hàng', short: 'Khách', icon: 'users', data: () => ['/api/customers'] },
   { href: '/menu', label: 'Thực đơn', short: 'Thực đơn', icon: 'menu', data: () => ['/api/menu'] },
   { href: '/inventory', label: 'Nhập kho', short: 'Kho', icon: 'box', data: () => [`/api/imports?${range()}`, '/api/ingredients'] },
-  { href: '/reports', label: 'Báo cáo', short: 'Báo cáo', icon: 'chart', data: () => [`/api/reports/revenue?${range()}`] },
+  { href: '/reports', label: 'Báo cáo', short: 'Báo cáo', icon: 'chart', data: () => [`/api/reports/revenue?${range()}`, `/api/reports/analytics?${range()}`] },
+  { href: '/advisor', label: 'Cố vấn', short: 'Cố vấn', icon: 'sparkle', data: () => ['/api/reports/advice'] },
 ];
 
 const warm = (t: (typeof TABS)[number]) => () => t.data().forEach(prefetchApi);

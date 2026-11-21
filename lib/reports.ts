@@ -1,5 +1,6 @@
 import 'server-only';
 import { query, type RowDataPacket } from './db';
+import { analytics } from './analytics';
 import type { ImportSummary, RevenueReport, StockImport } from './types';
 
 const num = (v: unknown) => Number(v) || 0;
@@ -94,7 +95,7 @@ const vnDate = (iso: string) => iso.split('-').reverse().join('/');
 /** Xuất báo cáo doanh thu ra file Excel (.xlsx). */
 export async function revenueWorkbook(from: string, to: string): Promise<Buffer> {
   const ExcelJS = (await import('exceljs')).default;
-  const [report, imports] = await Promise.all([revenueReport(from, to), importSummary(from, to)]);
+  const [report, imports, an] = await Promise.all([revenueReport(from, to), importSummary(from, to), analytics(from, to, { charts: false })]);
   const wb = new ExcelJS.Workbook();
   wb.creator = 'MiuNyum';
   wb.created = new Date();
@@ -148,6 +149,19 @@ export async function revenueWorkbook(from: string, to: string): Promise<Buffer>
   const it = imp.addRow(['Tổng', '', '', '', '', imports.total_cost]);
   it.font = { bold: true };
   [5, 6].forEach((c) => { imp.getColumn(c).numFmt = MONEY; });
+
+  const dish = wb.addWorksheet('Phân tích món');
+  dish.columns = [{ width: 30 }, { width: 10 }, { width: 12 }, { width: 14 }, { width: 18 }, { width: 10 }, { width: 10 }, { width: 14 }, { width: 10 }, { width: 12 }];
+  dish.addRow(['Món', 'SL', 'Kỳ trước', 'Thay đổi %', 'Doanh thu', 'Sao TB', 'Lượt ĐG', 'Giá vốn/phần', 'Lãi %', 'Điểm yêu thích']); header(dish);
+  for (const d of an.dishes) {
+    dish.addRow([d.name, d.qty, d.prev_qty, d.growth, d.revenue, d.avg_rating, d.feedback_count, d.unit_cost || null, d.margin, d.favorite_score]);
+  }
+  [5, 8].forEach((c) => { dish.getColumn(c).numFmt = MONEY; });
+
+  const fb = wb.addWorksheet('Feedback');
+  fb.columns = [{ width: 18 }, { width: 22 }, { width: 26 }, { width: 8 }, { width: 60 }];
+  fb.addRow(['Thời gian', 'Khách', 'Món', 'Sao', 'Nhận xét']); header(fb);
+  for (const f of an.feedback.recent) fb.addRow([f.created_at, f.customer_name, f.item_name || 'Cả đơn', f.rating, f.comment]);
 
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

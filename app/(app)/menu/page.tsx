@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import type { MenuItem } from '@/lib/types';
 import { Empty, api, money, useApi, useUi } from '@/components/ui';
+import { FeedbackHistoryModal, Stars } from '@/components/feedback';
+import { RecipeModal } from '@/components/recipe';
 
 export default function MenuPage() {
   const { data, error, reload } = useApi<MenuItem[]>('/api/menu');
@@ -10,6 +12,8 @@ export default function MenuPage() {
   const [name, setName] = useState('');
   const [price, setPrice] = useState('');
   const [search, setSearch] = useState('');
+  const [recipeFor, setRecipeFor] = useState<MenuItem | null>(null);
+  const [fbFor, setFbFor] = useState<MenuItem | null>(null);
   const menu = data ?? [];
 
   const run = async (fn: () => Promise<string>) => {
@@ -87,10 +91,18 @@ export default function MenuPage() {
           ) : list.map((m) => (
             <article key={m.id} className="menu-row">
               <div>
-                <div className="menu-name">{m.name}</div>
-                <div className="menu-price">{money(m.price)}</div>
+                <div className="menu-name">{m.name} <Stars value={m.avg_rating} count={m.feedback_count} /></div>
+                <div className="menu-price">
+                  {money(m.price)}
+                  {m.recipe_count ? (
+                    <> · Giá vốn {money(m.unit_cost)} · <span style={{ color: m.price && (m.unit_cost ?? 0) / m.price > 0.45 ? 'var(--red)' : undefined }}>
+                      lãi {m.price ? Math.round(((m.price - (m.unit_cost ?? 0)) / m.price) * 100) : 0}%</span></>
+                  ) : <span className="muted-chip">Chưa định lượng</span>}
+                </div>
               </div>
               <div className="customer-buttons" style={{ margin: 0 }}>
+                <button className="btn secondary small" onClick={() => setRecipeFor(m)}>Định lượng</button>
+                <button className="btn ghost small" onClick={() => setFbFor(m)}>Feedback</button>
                 <button className="btn ghost small" onClick={() => edit(m)}>Sửa</button>
                 <button className="btn danger small" onClick={() => remove(m)}>Xoá</button>
               </div>
@@ -98,6 +110,11 @@ export default function MenuPage() {
           ))}
         </div>
       </section>
+      {recipeFor && <RecipeModal item={recipeFor} onClose={() => setRecipeFor(null)} onSaved={reload} />}
+      {fbFor && (
+        <FeedbackHistoryModal title={`Feedback · ${fbFor.name}`} query={`menuItemId=${fbFor.id}`}
+          addFor={{ menuItemId: fbFor.id, itemName: fbFor.name }} onClose={() => setFbFor(null)} onChanged={reload} />
+      )}
     </main>
   );
 }

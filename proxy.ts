@@ -12,7 +12,8 @@ export async function proxy(req: NextRequest) {
     return session ? NextResponse.redirect(new URL('/', req.url)) : NextResponse.next();
   }
   if (pathname.startsWith('/api/')) {
-    return session || pathname === '/api/auth/login'
+    // Webhook ngân hàng không có phiên đăng nhập – route tự kiểm tra API key
+    return session || pathname === '/api/auth/login' || pathname === '/api/webhooks/sepay'
       ? NextResponse.next()
       : NextResponse.json({ error: 'Bạn cần đăng nhập.' }, { status: 401 });
   }

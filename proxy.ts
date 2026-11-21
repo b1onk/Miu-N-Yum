@@ -26,5 +26,6 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.svg).*)'],
+  // Icon + manifest phải tải được khi chưa đăng nhập (iOS lấy icon lúc "Thêm vào MH chính")
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|manifest.webmanifest|icons/).*)'],
 };

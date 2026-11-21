@@ -72,7 +72,7 @@ function speak(amount: number) {
 function systemNotify(t: Transfer) {
   try {
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted' || !document.hidden) return;
-    new Notification(`+${money(t.amount)}`, { body: t.content || t.gateway, tag: 'transfer-' + t.id, icon: '/icon.svg' });
+    new Notification(`+${money(t.amount)}`, { body: t.content || t.gateway, tag: 'transfer-' + t.id, icon: '/icons/icon-192.png' });
   } catch {}
 }
 

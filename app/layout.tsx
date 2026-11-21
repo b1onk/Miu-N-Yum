@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Inter, Source_Serif_4 } from 'next/font/google';
 import { Motion } from '@/components/motion';
 import './globals.css';
@@ -11,6 +11,17 @@ const THEME_SCRIPT = `try{var t=localStorage.getItem('theme');if(t!=='light'&&t!
 export const metadata: Metadata = {
   title: 'MiuNyum – Quản lý quán',
   description: 'Sổ tích điểm khách hàng, đơn hàng, nhập kho và báo cáo doanh thu',
+  // iOS: "Thêm vào MH chính" → mở toàn màn hình như app, tên hiện dưới icon là "MiuNyum"
+  // (icon lấy từ app/apple-icon.png, manifest từ app/manifest.ts)
+  appleWebApp: { capable: true, title: 'MiuNyum', statusBarStyle: 'default' },
+  formatDetection: { telephone: false },
+};
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f6f5f1' },
+    { media: '(prefers-color-scheme: dark)', color: '#151513' },
+  ],
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

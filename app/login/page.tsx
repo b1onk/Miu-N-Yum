@@ -30,6 +30,7 @@ function LoginForm() {
   return (
     <form className="login-card" onSubmit={submit}>
       <div className="wordmark">MiuNyum</div>
+      <div className="wordmark-sub">Sổ quản lý quán</div>
       <h1>Đăng nhập</h1>
       {error && <div className="error-box">{error}</div>}
       <div className="field">

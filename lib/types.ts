@@ -99,4 +99,5 @@ export interface AiSource { n: number; id: string; title: string }
 export interface AiAnswer {
   answer: string; sources: AiSource[]; out_of_scope: boolean;
   grounded: boolean; warnings: string[]; model: string;
+  usage?: { prompt: number; completion: number; total: number }; cached?: boolean; direct?: boolean;
 }

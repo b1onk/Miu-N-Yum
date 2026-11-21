@@ -66,7 +66,7 @@ function ReportsPage() {
 
       {(rev.error || an.error) && <div className="error-box">{rev.error || an.error}</div>}
       {an.data?.missing_tables && (
-        <div className="error-box" style={{ background: 'var(--amber-soft)', color: 'var(--amber)', borderColor: '#f0dcae' }}>
+        <div className="error-box" style={{ background: 'var(--amber-soft)', color: 'var(--amber)', borderColor: 'var(--amber-line)' }}>
           Chưa tạo bảng Feedback / Định lượng trong CSDL. Chạy <b>npm run db:init</b> để bật đầy đủ tính năng.
         </div>
       )}

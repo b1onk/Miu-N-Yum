@@ -68,7 +68,7 @@ export function AiChat() {
       </div>
 
       {!status.data.configured && (
-        <div className="error-box" style={{ background: 'var(--amber-soft)', color: 'var(--amber)', borderColor: '#f0dcae' }}>
+        <div className="error-box" style={{ background: 'var(--amber-soft)', color: 'var(--amber)', borderColor: 'var(--amber-line)' }}>
           Chưa bật AI. Tạo API key miễn phí tại console.groq.com (không cần thẻ) rồi thêm <b>AI_API_KEY=…</b> vào file .env (hoặc biến môi trường trên Netlify) và khởi động lại app.
         </div>
       )}
@@ -96,6 +96,11 @@ export function AiChat() {
                   )}
                   {m.meta.warnings.map((w, j) => <div key={j} className="ai-warn">⚠ {w}</div>)}
                   {m.meta.grounded && !m.meta.warnings.length && <div className="ai-ok">✓ Số liệu đã đối chiếu với dữ liệu của quán</div>}
+                  <div className="ai-usage">
+                    {m.meta.direct ? 'Trả lời từ hướng dẫn · không tốn lượt AI'
+                      : m.meta.cached ? 'Dùng lại câu trả lời vừa có · không tốn lượt AI'
+                        : m.meta.usage?.total ? `${m.meta.usage.total.toLocaleString('vi-VN')} token · ${m.meta.model}` : ''}
+                  </div>
                 </>
               )}
             </div>

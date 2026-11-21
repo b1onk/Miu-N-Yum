@@ -45,6 +45,8 @@ export async function corpus(): Promise<Doc[]> {
   return docs;
 }
 export function invalidateCorpus() { globalThis.__miuCorpus = undefined; }
+/** Mốc thời gian kho dữ liệu hiện tại — đổi khi dữ liệu được dựng lại (dùng làm khoá cache câu trả lời). */
+export const corpusVersion = () => globalThis.__miuCorpus?.at ?? 0;
 
 async function buildCorpus(): Promise<Doc[]> {
   const today = todayLocal();

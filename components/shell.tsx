@@ -1,6 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { usePathname, useRouter } from 'next/navigation';
 import { Icon, type IconName } from './icons';
 import { api, clearApiCache, monthStartIso, prefetchApi, todayIso, useApi, useUi } from './ui';
@@ -13,7 +15,7 @@ const TABS: { href: string; label: string; short: string; icon: IconName; data: 
   { href: '/menu', label: 'Thực đơn', short: 'Thực đơn', icon: 'menu', data: () => ['/api/menu'] },
   { href: '/inventory', label: 'Nhập kho', short: 'Kho', icon: 'box', data: () => [`/api/imports?${range()}`, '/api/ingredients'] },
   { href: '/reports', label: 'Báo cáo', short: 'Báo cáo', icon: 'chart', data: () => [`/api/reports/revenue?${range()}`, `/api/reports/analytics?${range()}`] },
-  { href: '/advisor', label: 'Cố vấn', short: 'Cố vấn', icon: 'sparkle', data: () => ['/api/reports/advice'] },
+  { href: '/advisor', label: 'Cố vấn', short: 'Cố vấn', icon: 'compass', data: () => ['/api/reports/advice'] },
 ];
 
 const warm = (t: (typeof TABS)[number]) => () => t.data().forEach(prefetchApi);
@@ -39,7 +41,8 @@ export function Nav({ variant }: { variant: 'side' | 'bottom' }) {
 
 export function PageTitle() {
   const path = usePathname();
-  return <h1 className="page-title">{TABS.find((t) => path.startsWith(t.href))?.label ?? ''}</h1>;
+  const label = TABS.find((t) => path.startsWith(t.href))?.label ?? '';
+  return <h1 key={label} className="page-title">{label}</h1>;
 }
 
 export function UserMenu({ compact }: { compact?: boolean }) {
@@ -92,6 +95,40 @@ export function UserMenu({ compact }: { compact?: boolean }) {
       </div>
       <button className="side-link" onClick={changePassword}><Icon name="key" size={16} />Đổi mật khẩu</button>
       <button className="side-link" onClick={logout}><Icon name="logout" size={16} />Đăng xuất</button>
+    </div>
+  );
+}
+
+/** Công tắc sáng / tối. Lưu lựa chọn vào localStorage; lần đầu theo cài đặt hệ thống (xem app/layout.tsx). */
+export function ThemeToggle({ compact }: { compact?: boolean }) {
+  const [dark, setDark] = useState(false);
+  useEffect(() => setDark(document.documentElement.dataset.theme === 'dark'), []);
+
+  function set(next: boolean) {
+    if (next === dark) return;
+    const apply = () => {
+      flushSync(() => setDark(next));
+      document.documentElement.dataset.theme = next ? 'dark' : 'light';
+    };
+    try { localStorage.setItem('theme', next ? 'dark' : 'light'); } catch {}
+    // Chuyển màu cả trang bằng cross-fade khi trình duyệt hỗ trợ View Transitions
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+    if (doc.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) doc.startViewTransition(apply);
+    else apply();
+  }
+
+  if (compact) {
+    const label = dark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối';
+    return (
+      <button className="icon-btn" onClick={() => set(!dark)} aria-label={label} title={label}>
+        <Icon name={dark ? 'sun' : 'moon'} />
+      </button>
+    );
+  }
+  return (
+    <div className="theme-seg" role="group" aria-label="Giao diện">
+      <button type="button" aria-pressed={!dark} onClick={() => set(false)}><Icon name="sun" size={14} />Sáng</button>
+      <button type="button" aria-pressed={dark} onClick={() => set(true)}><Icon name="moon" size={14} />Tối</button>
     </div>
   );
 }

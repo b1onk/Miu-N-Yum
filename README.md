@@ -87,15 +87,49 @@ App bổ sung những phần WebView không tự làm được:
 - **Nút Back Android** lùi trang trong app; link ngoài (điện thoại, email, trang khác) mở bằng app của máy.
 - Màu thanh trạng thái / vùng tai thỏ theo chế độ sáng – tối của web; màn hình "Thử lại" khi mất mạng.
 
+### Dùng ở mọi nơi, không cần chung Wi-Fi
+
+App mặc định mở **https://miunyum.netlify.app**, nên chạy được qua Wi-Fi bất kỳ hoặc 4G, không cần bật máy tính:
+
+| Thành phần | Chạy ở đâu |
+|---|---|
+| Web + API | Netlify (tự deploy mỗi lần `git push` lên `main`) |
+| Cơ sở dữ liệu | TiDB Cloud (MySQL) |
+| App điện thoại | Expo Go tải app từ máy chủ Expo (EAS Update), hoặc file APK cho Android |
+
+**iPhone / Android qua Expo Go, không cần máy tính bật** – app được đẩy lên máy chủ Expo (EAS Update), Expo Go tải về từ đó nên dùng được ở mạng nào cũng được:
+
+1. Cài **Expo Go** từ App Store / Google Play, đăng nhập tài khoản Expo của dự án.
+2. Mở trang https://expo.dev/accounts/b1onk/projects/miunyum/updates → chọn bản mới nhất → **Preview** → quét QR bằng Camera của iPhone. Lần sau app nằm sẵn trong mục *Recently opened* của Expo Go.
+   Hoặc mở link: `exp://u.expo.dev/703f2bc6-0e0e-4fe4-b9ca-94258f62774c?channel-name=main&runtime-version=exposdk:58.0.0`
+
+Sửa web thì app tự có bản mới. Chỉ khi sửa code trong `mobile/` mới cần đẩy lại – luôn đẩy chung iOS + Android trong một lệnh để nút Preview trên expo.dev mở được trên cả hai loại máy (PowerShell):
+
+```powershell
+cd mobile; $env:CI=1
+npx eas-cli update --branch main --platform all --environment production --message "mô tả thay đổi"
+```
+
+**Tạo file APK Android** (build trên máy chủ của Expo, không cần Android Studio):
+
+```bash
+cd mobile
+npx eas-cli build -p android --profile preview
+```
+
+Build xong (~10–15 phút) EAS in ra link + mã QR: mở trên điện thoại để tải APK và cài (cho phép "Cài ứng dụng không rõ nguồn gốc" nếu máy hỏi). Gửi link đó cho người khác là họ cũng cài được. Chỉ cần build lại khi đổi icon, tên app hoặc code trong `mobile/`; sửa web thì app tự cập nhật.
+
+Bản phát hành lên Google Play: `npx eas-cli build -p android --profile production` (file .aab). iPhone cần tài khoản Apple Developer để cài app; nếu chưa có, mở web bằng Safari → Chia sẻ → "Thêm vào MH chính" để dùng như app.
+
+**Chạy thử khi đang sửa code** (cần Expo Go, máy tính bật):
+
 ```bash
 cd mobile
 npm install
-cp .env.example .env      # sửa EXPO_PUBLIC_WEB_URL thành địa chỉ web
-npx expo start            # quét QR bằng app Expo Go trên điện thoại
+npx expo start
 ```
 
-Chạy web local cho điện thoại thật dùng: `npm run dev -- -H 0.0.0.0` rồi đặt `EXPO_PUBLIC_WEB_URL=http://<IP-LAN>:3000`.
-Build file cài đặt: `npx eas build -p android` (APK/AAB) hoặc `-p ios`.
+Muốn app trỏ vào web đang chạy trên máy tính thì đặt `EXPO_PUBLIC_WEB_URL` trong `mobile/.env` (xem `.env.example`) và chạy web bằng `npm run dev -- -H 0.0.0.0`.
 
 Ngoài ra web đã có manifest PWA: trên điện thoại có thể "Thêm vào Màn hình chính" để dùng như app mà không cần cài.
 

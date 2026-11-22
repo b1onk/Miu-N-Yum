@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, BackHandler, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
@@ -8,8 +8,10 @@ import * as Sharing from 'expo-sharing';
 import * as Print from 'expo-print';
 
 // App mobile = bản web MiuNyum chạy trong WebView, nên giao diện và chức năng luôn giống hệt web.
-// Đặt địa chỉ web trong mobile/.env: EXPO_PUBLIC_WEB_URL=https://ten-mien-cua-ban
-const WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL || process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000').replace(/\/+$/, '');
+// Mặc định mở bản web đã deploy trên Netlify → dùng được ở bất kỳ mạng nào (Wi-Fi, 4G), không cần máy tính.
+// Muốn thử với web chạy local thì đặt EXPO_PUBLIC_WEB_URL trong mobile/.env (xem .env.example).
+const DEFAULT_WEB_URL = 'https://miunyum.netlify.app';
+const WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL || process.env.EXPO_PUBLIC_API_URL || DEFAULT_WEB_URL).replace(/\/+$/, '');
 // Kiểu của react-native-webview dùng P = undefined → TS 6 coi props là never; ép về P = object
 const WebViewC = WebView as unknown as typeof WebView<object>;
 
@@ -226,7 +228,6 @@ function Offline({ dark, onRetry }: { dark: boolean; onRetry: () => void }) {
         style={({ pressed }) => ({ marginTop: 12, paddingVertical: 12, paddingHorizontal: 24, borderRadius: 8, backgroundColor: '#173b32', opacity: pressed ? 0.85 : 1 })}>
         <Text style={{ color: '#fff', fontWeight: '600', fontSize: 15 }}>Thử lại</Text>
       </Pressable>
-      {Platform.OS === 'android' && <Text style={{ fontSize: 12, color: muted, marginTop: 8 }}>Máy ảo Android chạy local: dùng http://10.0.2.2:3000</Text>}
     </View>
   );
 }

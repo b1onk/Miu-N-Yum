@@ -42,7 +42,7 @@ function ReportsPage() {
 
   return (
     <>
-      <section className="panel no-print" style={{ marginBottom: 14 }}>
+      <section className="panel filter-panel no-print">
         <div className="table-head" style={{ alignItems: 'flex-end' }}>
           <DateRange from={from} to={to} onChange={(f, t) => { setFrom(f); setTo(t); }} />
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -71,7 +71,7 @@ function ReportsPage() {
         </div>
       )}
       {!rev.data || !an.data ? <Empty icon="⏳" title="Đang tải báo cáo…" /> : (
-        <div style={{ opacity: loading ? 0.6 : 1 }}>
+        <div key={tab} className="tab-in" style={{ opacity: loading ? 0.6 : 1 }}>
           {tab === 'finance' && <Finance r={rev.data} a={an.data} />}
           {tab === 'dishes' && <Dishes a={an.data} />}
           {tab === 'feedback' && <FeedbackTab a={an.data} />}
@@ -337,7 +337,7 @@ function FeedbackTab({ a }: { a: Analytics }) {
       <main className="layout report">
         <section className="panel">
           <h2>Khách nói gì gần đây</h2>
-          <p className="sub">Ghi feedback ở trang Đơn hàng (nút “Feedback” trên mỗi đơn), Khách hàng hoặc Thực đơn.</p>
+          <p className="sub">Ghi feedback ở trang Đơn hàng (nút “Feedback” trên mỗi đơn), hoặc trong nút ⋯ ở Khách hàng, Thực đơn.</p>
           <div className="fb-history">
             {!f.recent.length ? <Empty title="Chưa có feedback trong kỳ" hint="Hỏi khách sau mỗi đơn và ghi lại để biết món nào được yêu thích." />
               : f.recent.map((x) => <FeedbackItem key={x.id} f={x} />)}
@@ -388,7 +388,7 @@ function Portions({ a }: { a: Analytics }) {
         <section className="panel">
           <div className="section-title"><h2>Tiêu hao nguyên liệu dự kiến</h2><Link className="btn ghost small no-print" href="/menu">Sửa định lượng</Link></div>
           <p className="sub">Lượng dùng = số phần đã bán × định lượng mỗi phần. So với lượng nhập trong cùng kỳ.</p>
-          {!a.usage.length ? <Empty title="Chưa có định lượng" hint="Vào Thực đơn → nút “Định lượng” ở mỗi món để nhập nguyên liệu cho 1 phần." /> : (
+          {!a.usage.length ? <Empty title="Chưa có định lượng" hint="Vào Thực đơn → nút “Thêm định lượng” ở mỗi món để nhập nguyên liệu cho 1 phần." /> : (
             <div className="table-wrap">
               <table className="data">
                 <thead><tr><th>Nguyên liệu</th><th className="num">Dùng dự kiến</th><th className="num">Nhập trong kỳ</th><th className="num">Chênh lệch</th><th className="num">Đơn giá BQ</th><th className="num">Chi phí dùng</th></tr></thead>

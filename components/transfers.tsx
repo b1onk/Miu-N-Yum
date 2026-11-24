@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Cat } from './cats';
 import { Icon } from './icons';
 import { api, dateTimeVi, money } from './ui';
 
@@ -156,7 +157,7 @@ export function TransferProvider({ children }: { children: ReactNode }) {
         <div className="tx-popups" role="status" aria-live="polite">
           {popups.map((t) => (
             <div className="tx-popup" key={t.id}>
-              <div className="tx-popup-icon" aria-hidden="true"><Icon name="bank" size={20} /></div>
+              <Cat pose="wave" coat="cam" size={54} />
               <div className="tx-popup-body">
                 <div className="tx-popup-title">Nhận chuyển khoản</div>
                 <div className="tx-popup-amount">+{money(t.amount)}</div>
@@ -217,7 +218,7 @@ export function TransferBell({ variant }: { variant: 'side' | 'compact' }) {
             </button>
           )}
           {list.length === 0 ? (
-            <div className="empty-hint tx-empty">Chưa có giao dịch nào.</div>
+            <div className="empty-hint tx-empty"><Cat pose="sleep" coat="cam" size={72} /><br />Chưa có giao dịch nào.</div>
           ) : (
             <ul className="tx-list">
               {list.map((t) => (

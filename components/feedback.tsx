@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { Feedback, Order } from '@/lib/types';
-import { Empty, api, dateTimeVi, useApi, useUi } from './ui';
+import { Empty, Modal, api, dateTimeVi, useApi, useUi } from './ui';
 
 /** Hiển thị số sao (vd 4.3★). */
 export function Stars({ value, count }: { value: number | null | undefined; count?: number }) {
@@ -26,23 +26,6 @@ export function StarInput({ value, onChange, label }: { value: number; onChange:
   );
 }
 
-function Modal({ title, sub, onClose, children }: { title: string; sub?: string; onClose: () => void; children: React.ReactNode }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-  return (
-    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal wide" role="dialog" aria-modal="true" aria-label={title}>
-        <h2>{title}</h2>
-        {sub && <p>{sub}</p>}
-        {children}
-      </div>
-    </div>
-  );
-}
-
 interface Line { key: string; menuItemId: number | null; itemName: string; rating: number; comment: string }
 
 /** Ghi feedback cho 1 đơn: chấm sao từng món + nhận xét chung. */
@@ -60,25 +43,25 @@ export function OrderFeedbackModal({ order, onClose, onSaved }: { order: Order; 
   const [busy, setBusy] = useState(false);
   const set = (k: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === k ? { ...l, ...patch } : l)));
 
-  const save = async () => {
+  const save = async (close: () => void) => {
     const entries = lines.filter((l) => l.rating > 0)
       .map((l) => ({ menuItemId: l.menuItemId, itemName: l.itemName, rating: l.rating, comment: l.comment }));
     if (!entries.length) return notify('Hãy chấm ít nhất 1 sao cho món hoặc cho cả đơn.');
     setBusy(true);
     try {
       await api('/api/feedback', { method: 'POST', json: { orderId: order.id, entries } });
-      notify('Đã lưu feedback của khách.');
+      notify('Đã lưu feedback của khách.', 'love');
       onSaved();
-      onClose();
+      close();
     } catch (e) {
-      notify((e as Error).message);
+      notify((e as Error).message, 'err');
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Modal title="Feedback của khách" sub={`${order.customer_name} · ${dateTimeVi(order.created_at)}`} onClose={onClose}>
+    <Modal title="Feedback của khách" sub={`${order.customer_name} · ${dateTimeVi(order.created_at)}`} onClose={onClose}>{(close) => <>
       <div className="fb-lines">
         {lines.map((l) => (
           <div className="fb-line" key={l.key}>
@@ -93,10 +76,10 @@ export function OrderFeedbackModal({ order, onClose, onSaved }: { order: Order; 
       </div>
       <p className="hint" style={{ marginTop: 10 }}>Món nào khách không nhận xét thì để trống sao. Lưu lại sẽ thay feedback cũ của đơn này.</p>
       <div className="modal-actions">
-        <button type="button" className="btn ghost" onClick={onClose}>Huỷ</button>
-        <button type="button" className="btn primary" disabled={busy} onClick={save}>{busy ? 'Đang lưu…' : 'Lưu feedback'}</button>
+        <button type="button" className="btn ghost" onClick={close}>Huỷ</button>
+        <button type="button" className="btn primary" disabled={busy} onClick={() => save(close)}>{busy ? 'Đang lưu…' : 'Lưu feedback'}</button>
       </div>
-    </Modal>
+    </>}</Modal>
   );
 }
 
@@ -128,7 +111,7 @@ export function FeedbackHistoryModal({ title, query, addFor, onClose, onChanged 
       await list.reload();
       onChanged?.();
     } catch (e) {
-      notify((e as Error).message);
+      notify((e as Error).message, 'err');
     }
   };
 
@@ -139,12 +122,12 @@ export function FeedbackHistoryModal({ title, query, addFor, onClose, onChanged 
       await list.reload();
       onChanged?.();
     } catch (e) {
-      notify((e as Error).message);
+      notify((e as Error).message, 'err');
     }
   };
 
   return (
-    <Modal title={title} sub={avg !== null ? `Trung bình ${avg}★ từ ${items.length} đánh giá` : undefined} onClose={onClose}>
+    <Modal title={title} sub={avg !== null ? `Trung bình ${avg}★ từ ${items.length} đánh giá` : undefined} onClose={onClose}>{(close) => <>
       {addFor && (
         <div className="fb-line" style={{ marginTop: 12 }}>
           <div className="fb-line-head"><b>Thêm feedback</b><StarInput value={rating} onChange={setRating} label="Số sao" /></div>
@@ -163,8 +146,8 @@ export function FeedbackHistoryModal({ title, query, addFor, onClose, onChanged 
           <FeedbackItem key={f.id} f={f} onDelete={() => remove(f)} />
         ))}
       </div>
-      <div className="modal-actions"><button type="button" className="btn ghost" onClick={onClose}>Đóng</button></div>
-    </Modal>
+      <div className="modal-actions"><button type="button" className="btn ghost" onClick={close}>Đóng</button></div>
+    </>}</Modal>
   );
 }
 

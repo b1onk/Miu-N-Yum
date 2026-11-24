@@ -12,7 +12,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#173b32",
+        "backgroundColor": "#faf9e5",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -27,7 +27,7 @@
       "expo-sharing"
     ],
     "scheme": "miunyum",
-    "backgroundColor": "#f6f5f1",
+    "backgroundColor": "#fbf8ea",
     "extra": {
       "eas": {
         "projectId": "703f2bc6-0e0e-4fe4-b9ca-94258f62774c"

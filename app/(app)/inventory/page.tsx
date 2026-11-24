@@ -3,7 +3,9 @@
 import { useState } from 'react';
 import type { ImportSummary, Ingredient } from '@/lib/types';
 import { DateRange } from '@/components/DateRange';
-import { Empty, useMounted, api, dateVi, money, monthStartIso, numberVi, todayIso, useApi, useUi } from '@/components/ui';
+import { CountUp } from '@/components/cats';
+import { Icon } from '@/components/icons';
+import { Empty, Modal, MoreMenu, useMounted, useOpenParams, api, dateVi, money, monthStartIso, numberVi, todayIso, useApi, useUi } from '@/components/ui';
 
 const UNITS = ['kg', 'g', 'lít', 'ml', 'cái', 'hộp', 'gói', 'chai', 'thùng', 'bao'];
 
@@ -32,6 +34,9 @@ function InventoryPage() {
   const [supplier, setSupplier] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [tab, setTab] = useState<'imports' | 'ingredients'>('imports');
+  useOpenParams((p) => { if (p.has('add')) setAdding(true); });
 
   const ingList = ingredients.data ?? [];
   const selected = ingList.find((i) => String(i.id) === ingId);
@@ -41,10 +46,10 @@ function InventoryPage() {
 
   const reloadAll = () => Promise.all([summary.reload(), ingredients.reload()]);
 
-  const submit = async (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent, close: () => void) => {
     e.preventDefault();
-    if (!(q > 0)) return notify('Số lượng phải lớn hơn 0.');
-    if (!(lineTotal > 0)) return notify(mode === 'unit' ? 'Hãy nhập đơn giá.' : 'Hãy nhập thành tiền.');
+    if (!(q > 0)) return notify('Số lượng phải lớn hơn 0.', 'err');
+    if (!(lineTotal > 0)) return notify(mode === 'unit' ? 'Hãy nhập đơn giá.' : 'Hãy nhập thành tiền.', 'err');
     setBusy(true);
     try {
       await api('/api/imports', {
@@ -56,11 +61,12 @@ function InventoryPage() {
           date, supplier, note,
         },
       });
-      notify(`Đã nhập kho: ${money(lineTotal)}`);
+      notify(`Đã nhập kho: ${money(lineTotal)}`, 'love');
+      close();
       setQty(''); setUnitPrice(''); setTotalInput(''); setNote(''); setNewName('');
       await reloadAll();
     } catch (err) {
-      notify((err as Error).message);
+      notify((err as Error).message, 'err');
     } finally {
       setBusy(false);
     }
@@ -73,7 +79,7 @@ function InventoryPage() {
       notify('Đã xoá phiếu nhập.');
       await reloadAll();
     } catch (err) {
-      notify((err as Error).message);
+      notify((err as Error).message, 'err');
     }
   };
 
@@ -91,7 +97,7 @@ function InventoryPage() {
       notify('Đã cập nhật nguyên liệu.');
       await reloadAll();
     } catch (err) {
-      notify((err as Error).message);
+      notify((err as Error).message, 'err');
     }
   };
 
@@ -102,7 +108,7 @@ function InventoryPage() {
       notify('Đã xoá nguyên liệu.');
       await reloadAll();
     } catch (err) {
-      notify((err as Error).message);
+      notify((err as Error).message, 'err');
     }
   };
 
@@ -111,18 +117,109 @@ function InventoryPage() {
 
   return (
     <>
-      <section className="stats">
-        <div className="stat"><div><div className="stat-label">Tổng tiền nhập kho</div><div className="stat-note">{dateVi(from)} – {dateVi(to)}</div></div><div className="stat-value">{money(s?.total_cost)}</div></div>
-        <div className="stat"><div><div className="stat-label">Số phiếu nhập</div><div className="stat-note">{s?.by_ingredient.length ?? 0} loại nguyên liệu</div></div><div className="stat-value">{s?.count ?? 0}</div></div>
-        <div className="stat"><div><div className="stat-label">Trung bình / ngày</div><div className="stat-note">Trong {days} ngày</div></div><div className="stat-value">{money(s ? Math.round(s.total_cost / days) : 0)}</div></div>
-      </section>
+      <div className="toolbar">
+        <div className="tabs" role="tablist">
+          <button role="tab" aria-selected={tab === 'imports'} className={tab === 'imports' ? 'on' : ''} onClick={() => setTab('imports')}>Phiếu nhập</button>
+          <button role="tab" aria-selected={tab === 'ingredients'} className={tab === 'ingredients' ? 'on' : ''} onClick={() => setTab('ingredients')}>Nguyên liệu ({ingList.length})</button>
+        </div>
+        <button className="btn primary push" onClick={() => setAdding(true)}><Icon name="plus" size={16} strokeWidth={2.6} />Tạo phiếu nhập</button>
+      </div>
 
-      <main className="layout wide">
-        <div className="stack">
+      {tab === 'imports' && (
+        <div key="imports" className="tab-in">
+          <section className="panel filter-panel">
+          <DateRange from={from} to={to} onChange={(f, t) => { setFrom(f); setTo(t); }} />
+          <div className="filters" style={{ margin: '10px 0 16px' }}>
+            <label>Nguyên liệu
+              <select value={filterIng} onChange={(e) => setFilterIng(e.target.value)}>
+                <option value="">Tất cả</option>
+                {ingList.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+              </select>
+            </label>
+          </div>
+          </section>
+          <section className="stats">
+            <div className="stat"><div className="stat-label">Tổng tiền nhập</div><div className="stat-value"><CountUp value={s?.total_cost ?? 0} format={money} /></div><div className="stat-note">{dateVi(from)} – {dateVi(to)}</div></div>
+            <div className="stat"><div className="stat-label">Số phiếu nhập</div><div className="stat-value"><CountUp value={s?.count ?? 0} /></div><div className="stat-note">{s?.by_ingredient.length ?? 0} loại nguyên liệu</div></div>
+            <div className="stat"><div className="stat-label">Trung bình / ngày</div><div className="stat-value"><CountUp value={s ? Math.round(s.total_cost / days) : 0} format={money} /></div><div className="stat-note">Trong {days} ngày</div></div>
+          </section>
           <section className="panel">
-            <h2>Phiếu nhập kho</h2>
-            <p className="sub">Ghi lại mỗi lần mua nguyên liệu. Thành tiền tự tính = số lượng × đơn giá.</p>
-            <form onSubmit={submit}>
+          {summary.error && <div className="error-box">{summary.error}</div>}
+
+          <h3 className="h3">Tổng theo nguyên liệu</h3>
+          {!s ? <Empty icon="⏳" title="Đang tải…" /> : !s.by_ingredient.length ? (
+            <Empty icon="📦" title="Không có phiếu nhập trong kỳ này" />
+          ) : (
+            <div className="table-wrap">
+              <table className="data">
+                <thead><tr><th>Nguyên liệu</th><th className="num">Số lượng</th><th className="num">Thành tiền</th><th className="num">Tỷ trọng</th></tr></thead>
+                <tbody>
+                  {s.by_ingredient.map((g) => (
+                    <tr key={g.ingredient_id}>
+                      <td>{g.name}</td>
+                      <td className="num">{numberVi(g.quantity)} {g.unit}</td>
+                      <td className="num">{money(g.total)}</td>
+                      <td className="num muted">{s.total_cost ? Math.round((g.total / s.total_cost) * 100) : 0}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot><tr><td>Tổng cộng</td><td /><td className="num">{money(s.total_cost)}</td><td className="num">100%</td></tr></tfoot>
+              </table>
+            </div>
+          )}
+
+          {!!s?.imports.length && (
+            <>
+              <h3 className="h3">Chi tiết phiếu nhập</h3>
+              <div className="table-wrap">
+                <table className="data">
+                  <thead><tr><th>Ngày</th><th>Nguyên liệu</th><th className="num">SL</th><th className="num">Đơn giá</th><th className="num">Thành tiền</th><th>NCC / ghi chú</th><th /></tr></thead>
+                  <tbody>
+                    {s.imports.map((x) => (
+                      <tr key={x.id}>
+                        <td>{dateVi(x.imported_at)}</td>
+                        <td>{x.ingredient_name}</td>
+                        <td className="num">{numberVi(x.quantity)} {x.unit}</td>
+                        <td className="num">{money(x.unit_price)}</td>
+                        <td className="num"><b>{money(x.total)}</b></td>
+                        <td className="muted">{[x.supplier, x.note].filter(Boolean).join(' · ') || '—'}</td>
+                        <td><button className="btn danger small" onClick={() => removeImport(x.id, `${x.ingredient_name} ${dateVi(x.imported_at)}`)}>Xoá</button></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+          </section>
+        </div>
+      )}
+
+      {tab === 'ingredients' && (
+        <div key="ingredients" className="tab-in">
+          {ingredients.error && <div className="error-box">{ingredients.error}</div>}
+          {!ingredients.data ? !ingredients.error && <Empty title="Đang tải…" /> : !ingList.length ? <Empty coat="ca" pose="sit" title="Chưa có nguyên liệu" hint="Tạo khi lưu phiếu nhập đầu tiên." /> : (
+            <div className="cards">
+              {ingList.map((i) => (
+                <article className="card row" key={i.id}>
+                  <div>
+                    <div className="customer-name">{i.name}</div>
+                    <div className="customer-meta">Đã nhập {numberVi(i.total_qty)} {i.unit} · {money(i.total_cost)}</div>
+                  </div>
+                  <MoreMenu label={`Thao tác với ${i.name}`} items={[
+                    { label: 'Sửa', icon: 'pencil', onClick: () => editIngredient(i) },
+                    { label: 'Xoá', icon: 'x', danger: true, onClick: () => removeIngredient(i) },
+                  ]} />
+                </article>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {adding && (
+        <Modal title="Phiếu nhập kho" sub="Thành tiền tự tính bằng số lượng × đơn giá." onClose={() => setAdding(false)}>{(close) => (
+            <form onSubmit={(e) => submit(e, close)} className="sheet-form">
               <div className="field">
                 <label htmlFor="ing">Nguyên liệu</label>
                 <select id="ing" value={ingId} onChange={(e) => setIngId(e.target.value)}>
@@ -181,90 +278,8 @@ function InventoryPage() {
               </div>
               <button className="btn primary full" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu phiếu nhập'}</button>
             </form>
-          </section>
-
-          <section className="panel">
-            <h2>Nguyên liệu</h2>
-            <p className="sub">Tổng đã nhập từ trước tới nay.</p>
-            {!ingList.length ? <Empty icon="🥚" title="Chưa có nguyên liệu" hint="Tạo khi lưu phiếu nhập đầu tiên." /> : (
-              <div className="customer-list">
-                {ingList.map((i) => (
-                  <div className="menu-row" key={i.id}>
-                    <div>
-                      <div className="menu-name">{i.name}</div>
-                      <div className="customer-meta">{numberVi(i.total_qty)} {i.unit} · {money(i.total_cost)}</div>
-                    </div>
-                    <div className="customer-buttons" style={{ margin: 0 }}>
-                      <button className="btn ghost small" onClick={() => editIngredient(i)}>Sửa</button>
-                      <button className="btn danger small" onClick={() => removeIngredient(i)}>Xoá</button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        </div>
-
-        <section className="panel">
-          <div className="section-title"><h2>Tiền nhập kho theo kỳ</h2></div>
-          <DateRange from={from} to={to} onChange={(f, t) => { setFrom(f); setTo(t); }} />
-          <div className="filters" style={{ margin: '10px 0 16px' }}>
-            <label>Nguyên liệu
-              <select value={filterIng} onChange={(e) => setFilterIng(e.target.value)}>
-                <option value="">Tất cả</option>
-                {ingList.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
-              </select>
-            </label>
-          </div>
-          {summary.error && <div className="error-box">{summary.error}</div>}
-
-          <h3 style={{ fontSize: 15, margin: '6px 0 10px' }}>Tổng theo nguyên liệu</h3>
-          {!s ? <Empty icon="⏳" title="Đang tải…" /> : !s.by_ingredient.length ? (
-            <Empty icon="📦" title="Không có phiếu nhập trong kỳ này" />
-          ) : (
-            <div className="table-wrap">
-              <table className="data">
-                <thead><tr><th>Nguyên liệu</th><th className="num">Số lượng</th><th className="num">Thành tiền</th><th className="num">Tỷ trọng</th></tr></thead>
-                <tbody>
-                  {s.by_ingredient.map((g) => (
-                    <tr key={g.ingredient_id}>
-                      <td>{g.name}</td>
-                      <td className="num">{numberVi(g.quantity)} {g.unit}</td>
-                      <td className="num">{money(g.total)}</td>
-                      <td className="num muted">{s.total_cost ? Math.round((g.total / s.total_cost) * 100) : 0}%</td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot><tr><td>Tổng cộng</td><td /><td className="num">{money(s.total_cost)}</td><td className="num">100%</td></tr></tfoot>
-              </table>
-            </div>
-          )}
-
-          {!!s?.imports.length && (
-            <>
-              <h3 style={{ fontSize: 15, margin: '22px 0 10px' }}>Chi tiết phiếu nhập</h3>
-              <div className="table-wrap">
-                <table className="data">
-                  <thead><tr><th>Ngày</th><th>Nguyên liệu</th><th className="num">SL</th><th className="num">Đơn giá</th><th className="num">Thành tiền</th><th>NCC / ghi chú</th><th /></tr></thead>
-                  <tbody>
-                    {s.imports.map((x) => (
-                      <tr key={x.id}>
-                        <td>{dateVi(x.imported_at)}</td>
-                        <td>{x.ingredient_name}</td>
-                        <td className="num">{numberVi(x.quantity)} {x.unit}</td>
-                        <td className="num">{money(x.unit_price)}</td>
-                        <td className="num"><b>{money(x.total)}</b></td>
-                        <td className="muted">{[x.supplier, x.note].filter(Boolean).join(' · ') || '—'}</td>
-                        <td><button className="btn danger small" onClick={() => removeImport(x.id, `${x.ingredient_name} ${dateVi(x.imported_at)}`)}>Xoá</button></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
-        </section>
-      </main>
+        )}</Modal>
+      )}
     </>
   );
 }

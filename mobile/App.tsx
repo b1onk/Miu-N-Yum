@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Alert, Animated, BackHandler, Easing, Linking, Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
@@ -18,13 +18,14 @@ const WebViewC = WebView as unknown as typeof WebView<object>;
 const ORIGIN = WEB_URL.match(/^https?:\/\/[^/]+/i)?.[0].toLowerCase() ?? WEB_URL;
 
 // Màu nền mặc định của web (themeColor trong app/layout.tsx) – dùng trước khi trang báo màu thật
-const LIGHT = '#f6f5f1';
-const DARK = '#151513';
+const LIGHT = '#fbf8ea';
+const DARK = '#1b1714';
 
 /**
- * Chạy bên trong trang web. WebView không tự làm được 3 việc mà trình duyệt làm:
+ * Chạy bên trong trang web. WebView không tự làm được 4 việc mà trình duyệt làm:
  *  - tải file (<a download>: Xuất Excel, Xuất JSON) → tải bằng fetch rồi gửi base64 sang app để lưu / chia sẻ
  *  - window.print() (In / PDF) → gửi HTML của trang sang app để in bằng hộp thoại in của hệ điều hành
+ *  - phím Back Android: đóng hộp thoại đang mở trước, không có mới lùi trang (__miuBack)
  *  - báo màu nền + chế độ sáng/tối để app tô vùng tai thỏ / thanh điều hướng cho khớp
  */
 const BRIDGE = `(function () {
@@ -65,6 +66,12 @@ const BRIDGE = `(function () {
     }).catch(function (err) { post({ type: 'error', message: String((err && err.message) || err) }); });
   }, true);
 
+  window.__miuBack = function () {
+    if (document.querySelector('.modal-back, .pop-menu, .tx-panel, .ai-float')) {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    } else post({ type: 'back' });
+  };
+
   var last = '';
   function report() {
     if (!document.body) return;
@@ -86,6 +93,7 @@ type BridgeMessage =
   | { type: 'theme'; dark: boolean; top: string; bottom: string }
   | { type: 'download'; name: string; mime: string; base64: string }
   | { type: 'print'; html: string }
+  | { type: 'back' }
   | { type: 'error'; message: string };
 
 export default function App() {
@@ -103,24 +111,28 @@ function isInternal(url: string) {
 
 function Shell() {
   const insets = useSafeAreaInsets();
+  const systemDark = useColorScheme() === 'dark';
   const web = useRef<WebView<object>>(null);
   const canGoBack = useRef(false);
-  const [theme, setTheme] = useState({ dark: false, top: LIGHT, bottom: LIGHT });
+  const [theme, setTheme] = useState(() => ({ dark: systemDark, top: systemDark ? DARK : LIGHT, bottom: systemDark ? DARK : LIGHT }));
+  const [ready, setReady] = useState(false); // web đã hiện, ẩn màn hình chờ
+  const pageLoaded = useRef(false);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
-  // Nút Back của Android: lùi trang trong web trước, hết trang mới thoát app
+  // Nút Back của Android: đóng hộp thoại → lùi trang trong web → hết trang mới thoát app
+  const goBack = useCallback(() => {
+    if (canGoBack.current && web.current) web.current.goBack();
+    else BackHandler.exitApp();
+  }, []);
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (canGoBack.current && web.current) {
-        web.current.goBack();
-        return true;
-      }
-      return false;
+      if (pageLoaded.current && web.current) web.current.injectJavaScript(`window.__miuBack ? window.__miuBack() : window.ReactNativeWebView.postMessage('{"type":"back"}'); true;`);
+      else goBack();
+      return true;
     });
     return () => sub.remove();
-  }, []);
-
+  }, [goBack]);
   const onNav = useCallback((nav: WebViewNavigation) => { canGoBack.current = nav.canGoBack; }, []);
 
   // Link ra ngoài (tel:, mailto:, trang khác) mở bằng app tương ứng của máy, không mở trong app
@@ -152,6 +164,8 @@ function Shell() {
         }
       } else if (msg.type === 'print') {
         await Print.printAsync({ html: msg.html });
+      } else if (msg.type === 'back') {
+        goBack();
       } else if (msg.type === 'error') {
         Alert.alert('Không tải được file', msg.message);
       }
@@ -160,9 +174,10 @@ function Shell() {
       // Người dùng tự đóng hộp thoại in / chia sẻ thì không cần báo lỗi
       if (!/cancel|dismiss|huỷ|hủy/i.test(text)) Alert.alert('Có lỗi xảy ra', text);
     }
-  }, []);
+  }, [goBack]);
 
-  const retry = () => { setFailed(false); setAttempt((n) => n + 1); };
+  const onFail = useCallback(() => { pageLoaded.current = false; canGoBack.current = false; setFailed(true); }, []);
+  const retry = useCallback(() => { setReady(false); setFailed(false); setAttempt((n) => n + 1); }, []);
   const fallbackBg = theme.dark ? DARK : LIGHT;
 
   return (
@@ -184,15 +199,10 @@ function Shell() {
             onMessage={onMessage}
             onNavigationStateChange={onNav}
             onShouldStartLoadWithRequest={onShouldStart}
-            onError={() => setFailed(true)}
+            onError={onFail}
+            onLoad={() => { pageLoaded.current = true; setReady(true); }}
             onContentProcessDidTerminate={() => web.current?.reload()}
             onRenderProcessGone={() => web.current?.reload()}
-            startInLoadingState
-            renderLoading={() => (
-              <View style={{ ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: fallbackBg }}>
-                <ActivityIndicator color={theme.dark ? '#e8e6df' : '#173b32'} />
-              </View>
-            )}
             applicationNameForUserAgent="MiuNyumApp/1.0"
             javaScriptEnabled
             domStorageEnabled
@@ -208,26 +218,113 @@ function Shell() {
             webviewDebuggingEnabled={__DEV__}
           />
         )}
+        {!failed && <Loading key={'load' + attempt} dark={theme.dark} done={ready} />}
       </View>
       <View style={{ height: insets.bottom, backgroundColor: failed ? theme.top : theme.bottom }} />
     </View>
   );
 }
 
-function Offline({ dark, onRetry }: { dark: boolean; onRetry: () => void }) {
-  const text = dark ? '#e8e6df' : '#1b1f1d';
-  const muted = dark ? '#9a9890' : '#686f6b';
+/** 0 → 1 → 0 lặp lại, chạy trên luồng native nên vẫn mượt khi web đang tải. Đứng yên nếu máy bật giảm chuyển động. */
+function useLoop(ms: number) {
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    let stop = false;
+    let anim: Animated.CompositeAnimation | undefined;
+    AccessibilityInfo.isReduceMotionEnabled().catch(() => false).then((reduced) => {
+      if (stop || reduced) return;
+      const step = (toValue: number) => Animated.timing(v, { toValue, duration: ms, easing: Easing.inOut(Easing.quad), useNativeDriver: true });
+      anim = Animated.loop(Animated.sequence([step(1), step(0)]));
+      anim.start();
+    });
+    return () => { stop = true; anim?.stop(); };
+  }, [v, ms]);
+  return v;
+}
+
+const colors = (dark: boolean) => (dark
+  ? { bg: DARK, text: '#f3eadd', muted: '#b0a191', button: '#4f8046' }
+  : { bg: LIGHT, text: '#3a2a22', muted: '#75645a', button: '#47743f' });
+
+/** Màn hình chờ: mèo nhún và chớp mắt, mờ dần khi web hiện xong. */
+function Loading({ dark, done }: { dark: boolean; done: boolean }) {
+  const c = colors(dark);
+  const bob = useLoop(650);
+  const fade = useRef(new Animated.Value(1)).current;
+  const [gone, setGone] = useState(false);
+  const [blink, setBlink] = useState(false);
+  const [slow, setSlow] = useState(false);
+
+  useEffect(() => {
+    if (done) Animated.timing(fade, { toValue: 0, duration: 260, useNativeDriver: true }).start(() => setGone(true));
+  }, [done, fade]);
+  useEffect(() => {
+    if (done) return;
+    let off: ReturnType<typeof setTimeout> | undefined;
+    const on = setInterval(() => { setBlink(true); off = setTimeout(() => setBlink(false), 160); }, 2200);
+    const late = setTimeout(() => setSlow(true), 8000);
+    return () => { clearInterval(on); clearTimeout(off); clearTimeout(late); };
+  }, [done]);
+
+  if (gone) return null;
+  const cat = { width: 150, height: 158 };
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 10 }}>
-      <Text style={{ fontSize: 18, fontWeight: '600', color: text }}>Không kết nối được máy chủ</Text>
-      <Text style={{ fontSize: 14, color: muted, textAlign: 'center', lineHeight: 20 }}>
-        Kiểm tra kết nối mạng rồi thử lại.{'\n'}
-        <Text style={{ fontSize: 12 }}>{WEB_URL}</Text>
-      </Text>
-      <Pressable onPress={onRetry}
-        style={({ pressed }) => ({ marginTop: 12, paddingVertical: 12, paddingHorizontal: 24, borderRadius: 8, backgroundColor: '#173b32', opacity: pressed ? 0.85 : 1 })}>
-        <Text style={{ color: '#fff', fontWeight: '600', fontSize: 15 }}>Thử lại</Text>
+    <Animated.View pointerEvents={done ? 'none' : 'auto'} style={[StyleSheet.absoluteFill, styles.center, { backgroundColor: c.bg, opacity: fade }]}>
+      <Animated.View style={{ transform: [{ translateY: bob.interpolate({ inputRange: [0, 1], outputRange: [0, -14] }) }] }}>
+        <Animated.Image source={require('./assets/cat-awake.png')} style={cat} resizeMode="contain" />
+        <Animated.Image source={require('./assets/cat-blink.png')} style={[cat, styles.over, { opacity: blink ? 1 : 0 }]} resizeMode="contain" />
+      </Animated.View>
+      <Animated.View style={[styles.shadow, { transform: [{ scaleX: bob.interpolate({ inputRange: [0, 1], outputRange: [1, 0.78] }) }] }]} />
+      <Text style={[styles.brand, { color: c.text }]}>MiuNyum</Text>
+      <Text style={[styles.note, { color: c.muted }]} accessibilityLiveRegion="polite">{slow ? 'Mạng hơi chậm, boss vẫn đang đợi…' : 'Boss đang mở cửa quán…'}</Text>
+    </Animated.View>
+  );
+}
+
+/** Mất mạng: mèo ngủ, tự thử lại mỗi 5 giây. */
+function Offline({ dark, onRetry }: { dark: boolean; onRetry: () => void }) {
+  const c = colors(dark);
+  const breathe = useLoop(1500);
+  useEffect(() => {
+    let stop = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const check = async () => {
+      const abort = new AbortController();
+      const limit = setTimeout(() => abort.abort(), 4000);
+      try {
+        await fetch(WEB_URL + '/manifest.webmanifest', { method: 'HEAD', cache: 'no-store', signal: abort.signal });
+        if (!stop) onRetry();
+      } catch {
+        if (!stop) timer = setTimeout(check, 5000);
+      } finally {
+        clearTimeout(limit);
+      }
+    };
+    timer = setTimeout(check, 5000);
+    return () => { stop = true; clearTimeout(timer); };
+  }, [onRetry]);
+
+  return (
+    <View style={[styles.center, { flex: 1, padding: 32, backgroundColor: c.bg }]}>
+      <Animated.Image source={require('./assets/cat-sleep.png')} resizeMode="contain"
+        style={{ width: 180, height: 143, transform: [{ scaleY: breathe.interpolate({ inputRange: [0, 1], outputRange: [1, 1.035] }) }] }} />
+      <Text style={[styles.title, { color: c.text }]}>Mất kết nối rồi</Text>
+      <Text style={[styles.note, { color: c.muted }]}>Boss ngủ một giấc đợi mạng. Kiểm tra Wi-Fi hoặc 4G, có mạng app sẽ tự mở lại.</Text>
+      <Pressable onPress={onRetry} accessibilityRole="button"
+        style={({ pressed }) => [styles.button, { backgroundColor: c.button, transform: [{ scale: pressed ? 0.95 : 1 }] }]}>
+        <Text style={styles.buttonText}>Thử lại ngay</Text>
       </Pressable>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  center: { alignItems: 'center', justifyContent: 'center' },
+  over: { position: 'absolute', left: 0, top: 0 },
+  shadow: { width: 84, height: 10, borderRadius: 5, backgroundColor: 'rgba(58,42,34,.14)', marginTop: 4 },
+  brand: { fontSize: 28, fontWeight: '800', marginTop: 18 },
+  title: { fontSize: 22, fontWeight: '800', marginTop: 18, marginBottom: 6 },
+  note: { fontSize: 15, lineHeight: 22, textAlign: 'center', maxWidth: 300 },
+  button: { marginTop: 22, minHeight: 50, paddingHorizontal: 30, borderRadius: 25, justifyContent: 'center' },
+  buttonText: { color: '#fff', fontWeight: '700', fontSize: 16 },
+});

@@ -2,6 +2,7 @@
 
 import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { Cat } from '@/components/cats';
 import { api } from '@/components/ui';
 
 /** Chỉ cho chuyển tới trang trong cùng tên miền.
@@ -23,6 +24,7 @@ function LoginForm() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [shy, setShy] = useState(false); // đang gõ mật khẩu: mèo che mắt
   const [busy, setBusy] = useState(false);
 
   async function submit(e: React.FormEvent) {
@@ -41,9 +43,13 @@ function LoginForm() {
 
   return (
     <form className="login-card" onSubmit={submit}>
-      <div className="wordmark">MiuNyum</div>
-      <div className="wordmark-sub">Sổ quản lý quán</div>
-      <h1>Đăng nhập</h1>
+      <div className="login-cats">
+        <Cat coat="den" pose={shy ? 'hide' : 'sit'} size={88} />
+        <Cat coat="cam" pose={shy ? 'hide' : 'wave'} mood={error && !shy ? 'sad' : 'happy'} size={112} />
+        <Cat coat="ca" pose={shy ? 'hide' : 'sit'} size={88} />
+      </div>
+      <h1>MiuNyum</h1>
+      <p className="sub">Sổ quản lý quán</p>
       {error && <div className="error-box">{error}</div>}
       <div className="field">
         <label htmlFor="username">Tên đăng nhập</label>
@@ -51,9 +57,9 @@ function LoginForm() {
       </div>
       <div className="field">
         <label htmlFor="password">Mật khẩu</label>
-        <input id="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+        <input id="password" type="password" autoComplete="current-password" onFocus={() => setShy(true)} onBlur={() => setShy(false)} value={password} onChange={(e) => setPassword(e.target.value)} required />
       </div>
-      <button className="btn primary full" disabled={busy}>{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
+      <button className="btn primary full big" disabled={busy}>{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
       <p className="footnote">Tài khoản do quản trị viên cấp. Liên hệ chủ quán nếu bạn chưa có tài khoản.</p>
     </form>
   );

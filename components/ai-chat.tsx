@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { AiAnswer } from '@/lib/types';
+import { Cat } from './cats';
 import { Icon } from './icons';
 import { Empty, HttpError, api, useApi } from './ui';
 
@@ -107,7 +108,7 @@ function Conversation({ status, inputRef, compact }: { status: AiStatus; inputRe
       <div className={'chat' + (compact ? ' compact' : '')} aria-live="polite">
         {!msgs.length && (
           <div className="chat-empty">
-            <div className="hint">Thử hỏi:</div>
+            <Cat pose="wave" coat="den" size={84} /><div className="hint">Meo! Mình trả lời từ số liệu của quán. Thử hỏi:</div>
             <div className="chip-list">
               {(compact ? SUGGEST.slice(0, 4) : SUGGEST).map((s) => (
                 <button key={s} type="button" className="suggest" disabled={!status.configured} onClick={() => submit(s)}>{s}</button>
@@ -140,7 +141,7 @@ function Conversation({ status, inputRef, compact }: { status: AiStatus; inputRe
             </div>
           </div>
         ))}
-        {busy && <div className="msg assistant"><div className="bubble typing">Đang tra dữ liệu và soạn câu trả lời…</div></div>}
+        {busy && <div className="msg assistant"><Cat pose="head" coat="den" size={34} className="msg-cat" /><div className="bubble typing"><span className="paws" aria-hidden="true"><i /><i /><i /></span>Đang tra dữ liệu và soạn câu trả lời…</div></div>}
         <div ref={end} />
       </div>
 
@@ -288,7 +289,7 @@ function ChatBubble() {
       <button ref={btn} type="button" className={'ai-fab' + (open ? ' open' : '')} aria-label={label} title={label}
         aria-expanded={open} aria-controls="ai-float" aria-haspopup="dialog"
         onClick={() => { if (open) close(false); else { setWanted(true); setOpen(true); } }}>
-        <Icon name={open ? 'x' : 'chat'} size={24} />
+        {open ? <Icon name="x" size={24} /> : <Cat pose="head" coat="den" size={40} sticker={false} />}
         {busy && !open && <span className="ai-fab-dot busy" aria-hidden="true" />}
         {unread && !busy && <span className="ai-fab-dot" aria-hidden="true" />}
       </button>

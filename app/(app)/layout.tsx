@@ -1,5 +1,6 @@
+import Link from 'next/link';
 import { UiProvider } from '@/components/ui';
-import { Nav, PageTitle, ThemeToggle, UserMenu } from '@/components/shell';
+import { BottomNav, NewOrderButton, PageTitle, SideNav, ThemeToggle, UserBox } from '@/components/shell';
 import { TransferBell, TransferProvider } from '@/components/transfers';
 import { AiChatProvider } from '@/components/ai-chat';
 
@@ -12,19 +13,22 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <AiChatProvider>
         <div className="app">
           <aside className="sidebar">
-            <div className="wordmark">MiuNyum</div>
-            <div className="wordmark-sub">Sổ quản lý quán</div>
-            <Nav variant="side" />
-            <UserMenu />
+            <Link href="/" className="brand">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/icons/icon-192.png" alt="" width={50} height={50} />
+              <span><b className="wordmark">MiuNyum</b><small>Sổ quản lý quán</small></span>
+            </Link>
+            <SideNav />
+            <UserBox />
           </aside>
           <div className="main">
             <header className="topbar">
               <PageTitle />
-              <div className="topbar-actions"><TransferBell variant="compact" /><ThemeToggle compact /><span className="mobile-only"><UserMenu compact /></span></div>
+              <div className="topbar-actions"><TransferBell variant="compact" /><ThemeToggle compact /><NewOrderButton /></div>
             </header>
             <div className="content">{children}</div>
           </div>
-          <Nav variant="bottom" />
+          <BottomNav />
         </div>
         </AiChatProvider>
       </TransferProvider>

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { Ingredient, MenuItem, RecipeLine } from '@/lib/types';
-import { Empty, api, money, numberVi, useApi, useUi } from './ui';
+import { Empty, Modal, api, money, numberVi, useApi, useUi } from './ui';
 
 interface Row { key: number; ingredientId: string; quantity: string }
 let seq = 0;
@@ -23,12 +23,6 @@ export function RecipeModal({ item, onClose, onSaved }: { item: MenuItem; onClos
     }
   }, [recipe.data, rows]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
   const ings = ingredients.data ?? [];
   const unitCost = (id: string) => {
     const i = ings.find((x) => String(x.id) === id);
@@ -40,7 +34,7 @@ export function RecipeModal({ item, onClose, onSaved }: { item: MenuItem; onClos
   const margin = item.price ? Math.round(((item.price - total) / item.price) * 100) : null;
   const set = (k: number, patch: Partial<Row>) => setRows((rs) => rs!.map((r) => (r.key === k ? { ...r, ...patch } : r)));
 
-  const save = async () => {
+  const save = async (close: () => void) => {
     const lines = list.filter((r) => r.ingredientId && Number(r.quantity) > 0)
       .map((r) => ({ ingredientId: Number(r.ingredientId), quantity: Number(r.quantity) }));
     if (list.some((r) => r.ingredientId && !(Number(r.quantity) > 0))) return notify('Lượng nguyên liệu phải lớn hơn 0.');
@@ -49,18 +43,16 @@ export function RecipeModal({ item, onClose, onSaved }: { item: MenuItem; onClos
       await api(`/api/menu/${item.id}/recipe`, { method: 'PUT', json: { lines } });
       notify(lines.length ? 'Đã lưu định lượng món.' : 'Đã xoá định lượng món.');
       onSaved();
-      onClose();
+      close();
     } catch (e) {
-      notify((e as Error).message);
+      notify((e as Error).message, 'err');
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal wide" role="dialog" aria-modal="true" aria-label={`Định lượng ${item.name}`}>
-        <h2>Định lượng 1 phần · {item.name}</h2>
+    <Modal title={`Định lượng 1 phần · ${item.name}`} onClose={onClose}>{(close) => <>
         <p>Nhập lượng nguyên liệu cho <b>1 phần</b> (theo đơn vị của nguyên liệu trong kho). Giá vốn tính theo giá nhập bình quân.</p>
         {(recipe.error || ingredients.error) && <div className="error-box" style={{ marginTop: 12 }}>{recipe.error || ingredients.error}</div>}
         {!rows || !ingredients.data ? <Empty title="Đang tải…" /> : !ings.length ? (
@@ -107,10 +99,9 @@ export function RecipeModal({ item, onClose, onSaved }: { item: MenuItem; onClos
           </>
         )}
         <div className="modal-actions">
-          <button type="button" className="btn ghost" onClick={onClose}>Huỷ</button>
-          <button type="button" className="btn primary" disabled={busy || !rows} onClick={save}>{busy ? 'Đang lưu…' : 'Lưu định lượng'}</button>
+          <button type="button" className="btn ghost" onClick={close}>Huỷ</button>
+          <button type="button" className="btn primary" disabled={busy || !rows} onClick={() => save(close)}>{busy ? 'Đang lưu…' : 'Lưu định lượng'}</button>
         </div>
-      </div>
-    </div>
+      </>}</Modal>
   );
 }

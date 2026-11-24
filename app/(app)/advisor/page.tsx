@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { Advice, AdvicePeriod, AdviceReport } from '@/lib/types';
 import { Delta, pctChange } from '@/components/charts';
+import { Cat } from '@/components/cats';
 import { Empty, dateVi, money, useApi } from '@/components/ui';
 import { ForecastView } from '@/components/forecast-view';
 import { AiChat } from '@/components/ai-chat';
@@ -37,9 +38,11 @@ export default function AdvisorPage() {
           <button key={t.key} role="tab" aria-selected={tab === t.key} className={tab === t.key ? 'on' : ''} onClick={() => setTab(t.key)}>{t.label}</button>
         ))}
       </div>
+      <div key={tab} className="tab-in">
       {tab === 'advice' && <AdviceTab />}
       {tab === 'forecast' && <ForecastView />}
       {tab === 'ai' && <AiChat />}
+      </div>
     </>
   );
 }
@@ -52,7 +55,8 @@ function AdviceTab() {
   return (
     <>
       <section className="panel" style={{ marginBottom: 14 }}>
-        <div className="table-head" style={{ marginBottom: 0 }}>
+        <div className="table-head with-cat" style={{ marginBottom: 0 }}>
+          <Cat coat="moi" pose="sit" size={84} />
           <div>
             <h2>Cố vấn kinh doanh</h2>
             <p className="sub" style={{ margin: '4px 0 0' }}>

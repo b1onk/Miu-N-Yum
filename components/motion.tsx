@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 
 // Nhóm nút có một mục đang chọn; vạch chọn trượt giữa các mục (CSS: .has-ind::before trong globals.css).
-const GROUPS = '.toggle,.tabs,.theme-seg,.chips,.side-nav,.bottom-nav';
+const GROUPS = '.toggle,.tabs,.theme-seg,.chips,.side-nav,.bottom-nav,.pills';
 const ACTIVE = ':scope > .on, :scope > [aria-pressed="true"], :scope > .btn.primary, :scope > a.active';
 
 function place(el: HTMLElement) {

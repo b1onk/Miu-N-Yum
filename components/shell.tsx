@@ -3,98 +3,115 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
+import { Cat, PetCat } from './cats';
 import { Icon, type IconName } from './icons';
-import { api, clearApiCache, monthStartIso, prefetchApi, todayIso, useApi, useUi } from './ui';
+import { Modal, monthStartIso, prefetchApi, todayIso, useApi } from './ui';
 
 // data(): các API trang đó gọi lúc mở, để tải trước khi rê chuột / chạm vào tab
 const range = () => `from=${monthStartIso()}&to=${todayIso()}`;
-const TABS: { href: string; label: string; short: string; icon: IconName; data: () => string[] }[] = [
-  { href: '/orders', label: 'Đơn hàng', short: 'Đơn hàng', icon: 'receipt', data: () => ['/api/orders', '/api/menu', '/api/customers'] },
-  { href: '/customers', label: 'Khách hàng', short: 'Khách', icon: 'users', data: () => ['/api/customers'] },
-  { href: '/menu', label: 'Thực đơn', short: 'Thực đơn', icon: 'menu', data: () => ['/api/menu'] },
-  { href: '/inventory', label: 'Nhập kho', short: 'Kho', icon: 'box', data: () => [`/api/imports?${range()}`, '/api/ingredients'] },
-  { href: '/reports', label: 'Báo cáo', short: 'Báo cáo', icon: 'chart', data: () => [`/api/reports/revenue?${range()}`, `/api/reports/analytics?${range()}`] },
-  { href: '/advisor', label: 'Cố vấn', short: 'Cố vấn', icon: 'compass', data: () => ['/api/reports/advice'] },
+interface Tab { href: string; label: string; short: string; icon: IconName; group: string; data: () => string[] }
+const TABS: Tab[] = [
+  { href: '/', label: 'Tổng quan', short: 'Tổng quan', icon: 'home', group: '', data: () => [`/api/reports/revenue?from=${todayIso()}&to=${todayIso()}`, '/api/orders', '/api/customers', '/api/menu'] },
+  { href: '/orders', label: 'Đơn hàng', short: 'Đơn hàng', icon: 'receipt', group: 'Bán hàng', data: () => ['/api/orders'] },
+  { href: '/customers', label: 'Khách hàng', short: 'Khách', icon: 'users', group: 'Bán hàng', data: () => ['/api/customers'] },
+  { href: '/menu', label: 'Thực đơn', short: 'Thực đơn', icon: 'menu', group: 'Bếp & kho', data: () => ['/api/menu'] },
+  { href: '/inventory', label: 'Nhập kho', short: 'Nhập kho', icon: 'box', group: 'Bếp & kho', data: () => [`/api/imports?${range()}`, '/api/ingredients'] },
+  { href: '/reports', label: 'Báo cáo', short: 'Báo cáo', icon: 'chart', group: 'Phân tích', data: () => [`/api/reports/revenue?${range()}`, `/api/reports/analytics?${range()}`] },
+  { href: '/advisor', label: 'Cố vấn', short: 'Cố vấn', icon: 'compass', group: 'Phân tích', data: () => ['/api/reports/advice'] },
 ];
+const GROUPS = [...new Set(TABS.map((t) => t.group))];
+const MOBILE_MAIN = ['/', '/orders', '/customers'];
 
-const warm = (t: (typeof TABS)[number]) => () => t.data().forEach(prefetchApi);
+const isActive = (path: string, href: string) => (href === '/' ? path === '/' : path.startsWith(href));
+const warm = (t: Tab) => () => t.data().forEach(prefetchApi);
 
-/** Menu điều hướng: dọc trong sidebar (máy tính), thanh dưới đáy (điện thoại). */
-export function Nav({ variant }: { variant: 'side' | 'bottom' }) {
-  const path = usePathname();
+function NavLink({ t, size }: { t: Tab; size: number }) {
+  const active = isActive(usePathname(), t.href);
   return (
-    <nav className={variant === 'side' ? 'side-nav' : 'bottom-nav'}>
-      {TABS.map((t) => {
-        const active = path.startsWith(t.href);
-        return (
-          <Link key={t.href} href={t.href} className={active ? 'active' : undefined} aria-current={active ? 'page' : undefined}
-            onMouseEnter={warm(t)} onTouchStart={warm(t)}>
-            <Icon name={t.icon} size={variant === 'side' ? 18 : 22} />
-            <span>{variant === 'side' ? t.label : t.short}</span>
-          </Link>
-        );
-      })}
+    <Link href={t.href} className={active ? 'active' : undefined} aria-current={active ? 'page' : undefined} onMouseEnter={warm(t)} onTouchStart={warm(t)}>
+      <Icon name={t.icon} size={size} /><span>{size < 20 ? t.label : t.short}</span>
+    </Link>
+  );
+}
+
+/** Menu dọc trong sidebar (máy tính), chia nhóm theo công việc. */
+export function SideNav() {
+  return (
+    <nav className="side-nav" aria-label="Điều hướng chính">
+      {GROUPS.flatMap((g) => [
+        g && <div key={'g' + g} className="side-group">{g}</div>,
+        ...TABS.filter((t) => t.group === g).map((t) => <NavLink key={t.href} t={t} size={18} />),
+      ])}
     </nav>
+  );
+}
+
+/** Thanh dưới đáy (điện thoại): 3 trang hay dùng, nút tạo đơn ở giữa, còn lại trong "Thêm". */
+export function BottomNav() {
+  const path = usePathname();
+  const [open, setOpen] = useState(false);
+  const main = TABS.filter((t) => MOBILE_MAIN.includes(t.href));
+  const rest = TABS.filter((t) => !MOBILE_MAIN.includes(t.href));
+  const inMore = path.startsWith('/settings') || rest.some((t) => isActive(path, t.href));
+  return (
+    <>
+      <nav className="bottom-nav" aria-label="Điều hướng chính">
+        {main.slice(0, 2).map((t) => <NavLink key={t.href} t={t} size={22} />)}
+        <Link href="/orders/new" className="nav-new" aria-label="Tạo đơn mới"><span><Icon name="plus" size={26} strokeWidth={2.6} /></span></Link>
+        {main.slice(2).map((t) => <NavLink key={t.href} t={t} size={22} />)}
+        <button type="button" className={inMore ? 'on' : undefined} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}><Icon name="grid" size={22} /><span>Thêm</span></button>
+      </nav>
+      {open && (
+        <Modal title="Thêm" onClose={() => setOpen(false)} wide={false}>{() => (
+          <div className="more-grid">
+            {rest.map((t) => (
+              <Link key={t.href} href={t.href} className={isActive(path, t.href) ? 'active' : undefined} onClick={() => setOpen(false)} onTouchStart={warm(t)}>
+                <Icon name={t.icon} size={24} />{t.label}
+              </Link>
+            ))}
+            <Link href="/settings" className={path.startsWith('/settings') ? 'active' : undefined} onClick={() => setOpen(false)}><Icon name="gear" size={24} />Cài đặt</Link>
+            <div className="more-cat"><Cat pose="sleep" coat="cam" size={96} /></div>
+          </div>
+        )}</Modal>
+      )}
+    </>
   );
 }
 
 export function PageTitle() {
   const path = usePathname();
-  const label = TABS.find((t) => path.startsWith(t.href))?.label ?? '';
-  return <h1 key={label} className="page-title">{label}</h1>;
-}
-
-export function UserMenu({ compact }: { compact?: boolean }) {
-  const router = useRouter();
-  const { form, notify } = useUi();
-  const me = useApi<{ username: string; name: string }>('/api/auth/me');
-  const name = me.data ? me.data.name || me.data.username : '';
-
-  async function changePassword() {
-    const v = await form({
-      title: 'Đổi mật khẩu',
-      confirmText: 'Lưu mật khẩu',
-      fields: [
-        { name: 'current', label: 'Mật khẩu hiện tại', type: 'password', required: true },
-        { name: 'next', label: 'Mật khẩu mới (tối thiểu 8 ký tự)', type: 'password', required: true },
-        { name: 'again', label: 'Nhập lại mật khẩu mới', type: 'password', required: true },
-      ],
-    });
-    if (!v) return;
-    if (v.next !== v.again) return notify('Mật khẩu nhập lại không khớp.');
-    try {
-      await api('/api/auth/password', { method: 'POST', json: { current: v.current, next: v.next } });
-      notify('Đã đổi mật khẩu.');
-    } catch (e) {
-      notify((e as Error).message);
-    }
-  }
-
-  async function logout() {
-    await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
-    clearApiCache();
-    router.replace('/login');
-    router.refresh();
-  }
-
-  if (compact) {
+  if (path === '/orders/new') {
     return (
-      <div className="user-compact">
-        <button className="icon-btn" onClick={changePassword} aria-label="Đổi mật khẩu" title="Đổi mật khẩu"><Icon name="key" /></button>
-        <button className="icon-btn" onClick={logout} aria-label="Đăng xuất" title="Đăng xuất"><Icon name="logout" /></button>
+      <div className="title-row">
+        <Link href="/orders" className="icon-btn" aria-label="Về danh sách đơn"><Icon name="back" /></Link>
+        <h1 key="new" className="page-title">Tạo đơn</h1>
       </div>
     );
   }
+  const label = path.startsWith('/settings') ? 'Cài đặt' : TABS.find((t) => isActive(path, t.href))?.label ?? '';
+  return <h1 key={label} className="page-title">{label}</h1>;
+}
 
+/** Nút tạo đơn trên thanh đầu trang (máy tính). */
+export function NewOrderButton() {
+  if (usePathname() === '/orders/new') return null;
+  return <Link href="/orders/new" className="btn primary desktop-only"><Icon name="plus" size={17} strokeWidth={2.6} />Tạo đơn</Link>;
+}
+
+/** Chân sidebar: mèo ngủ + tài khoản, bấm để vào Cài đặt. */
+export function UserBox() {
+  const path = usePathname();
+  const me = useApi<{ username: string; name: string }>('/api/auth/me');
+  const name = me.data ? me.data.name || me.data.username : '';
   return (
-    <div className="user-box">
-      <div className="user-row">
-        <div className="avatar" aria-hidden="true">{name.trim().charAt(0).toUpperCase() || '·'}</div>
-        <div className="user-name" title={name}>{name || ' '}</div>
-      </div>
-      <button className="side-link" onClick={changePassword}><Icon name="key" size={16} />Đổi mật khẩu</button>
-      <button className="side-link" onClick={logout}><Icon name="logout" size={16} />Đăng xuất</button>
+    <div className="side-foot">
+      <PetCat coat="cam" pose="sleep" size={112} className="side-cat" />
+      <Link href="/settings" className={'user-link' + (path.startsWith('/settings') ? ' active' : '')}>
+        <span className="avatar" aria-hidden="true">{name.trim().charAt(0).toUpperCase() || '·'}</span>
+        <span className="user-link-text"><b title={name}>{name || ' '}</b><small>Cài đặt & tài khoản</small></span>
+        <Icon name="gear" size={17} />
+      </Link>
     </div>
   );
 }
@@ -102,7 +119,14 @@ export function UserMenu({ compact }: { compact?: boolean }) {
 /** Công tắc sáng / tối. Lưu lựa chọn vào localStorage; lần đầu theo cài đặt hệ thống (xem app/layout.tsx). */
 export function ThemeToggle({ compact }: { compact?: boolean }) {
   const [dark, setDark] = useState(false);
-  useEffect(() => setDark(document.documentElement.dataset.theme === 'dark'), []);
+  // Có 2 công tắc (đầu trang và Cài đặt): cùng theo dõi data-theme để luôn khớp nhau
+  useEffect(() => {
+    const read = () => setDark(document.documentElement.dataset.theme === 'dark');
+    read();
+    const mo = new MutationObserver(read);
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => mo.disconnect();
+  }, []);
 
   function set(next: boolean) {
     if (next === dark) return;
@@ -129,6 +153,24 @@ export function ThemeToggle({ compact }: { compact?: boolean }) {
     <div className="theme-seg" role="group" aria-label="Giao diện">
       <button type="button" aria-pressed={!dark} onClick={() => set(false)}><Icon name="sun" size={14} />Sáng</button>
       <button type="button" aria-pressed={dark} onClick={() => set(true)}><Icon name="moon" size={14} />Tối</button>
+    </div>
+  );
+}
+
+/** Bật / tắt chuyển động và hiệu ứng mèo (lưu trên máy này). */
+export function FxToggle() {
+  const [on, setOn] = useState(true);
+  useEffect(() => setOn(document.documentElement.dataset.fx !== 'off'), []);
+  const set = (next: boolean) => {
+    setOn(next);
+    if (next) delete document.documentElement.dataset.fx;
+    else document.documentElement.dataset.fx = 'off';
+    try { localStorage.setItem('fx', next ? 'on' : 'off'); } catch {}
+  };
+  return (
+    <div className="theme-seg" role="group" aria-label="Chuyển động">
+      <button type="button" aria-pressed={on} onClick={() => set(true)}>Bật</button>
+      <button type="button" aria-pressed={!on} onClick={() => set(false)}>Tắt</button>
     </div>
   );
 }

@@ -186,7 +186,7 @@ export function Empty({ icon, title, hint, coat, pose, children }: { icon?: stri
   const loading = icon === '⏳' || title.startsWith('Đang ');
   return (
     <div className={'empty' + (loading ? ' loading' : '')} role={loading ? 'status' : undefined}>
-      <Cat pose={pose ?? (loading ? 'eat' : 'sleep')} coat={coat ?? (loading ? 'moi' : 'cam')} size={92} />
+      <span className="empty-art"><Cat pose={pose ?? (loading ? 'eat' : 'sleep')} coat={coat ?? (loading ? 'moi' : 'cam')} size={loading ? 92 : 112} /></span>
       <strong>{title}</strong>
       {hint && <div className="empty-hint">{hint}</div>}
       {children}

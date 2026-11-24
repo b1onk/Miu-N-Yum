@@ -234,9 +234,15 @@ table.data tfoot td{border-top-color:var(--line-strong)}
 @keyframes toast-in{from{opacity:0;translate:0 30px;scale:.9}}
 @keyframes wiggle{25%{rotate:-12deg}50%{rotate:10deg}75%{rotate:-6deg}}
 .empty{border:0;background:none;padding:28px 16px;animation:rise .35s var(--ease)}
-.empty>.cat{display:block;margin:0 auto 10px}
-.empty strong{font-weight:700}
-.empty .btn{margin-top:14px}
+.empty{display:flex;flex-direction:column;align-items:center}
+.empty:not(.loading){padding-block:36px}
+.empty-art{position:relative;isolation:isolate;display:grid;place-items:center;margin-bottom:10px}
+.empty:not(.loading)>.empty-art{width:172px;height:140px;margin-bottom:14px}
+.empty:not(.loading)>.empty-art::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--peach-soft);border-radius:58% 42% 47% 53%/52% 56% 44% 48%}
+.empty>strong{font-weight:700;line-height:1.3;text-wrap:balance}
+.empty:not(.loading)>strong{font-family:var(--serif);font-size:20px}
+.empty>.empty-hint{font-size:14px;line-height:1.5;max-width:34ch;text-wrap:balance}
+.empty .btn{margin-top:18px}
 .tx-empty{text-align:center}
 .tab-in{animation:page-in .28s var(--ease) backwards}
 .more-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}

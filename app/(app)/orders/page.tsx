@@ -107,8 +107,8 @@ export default function OrdersPage() {
       {orders.error && <div className="error-box">{orders.error}</div>}
       {!orders.data ? !orders.error && <Empty title="Đang tải…" /> : !shown.length ? (
         <Empty coat="ca" pose={q || filter !== 'all' ? 'sit' : 'sleep'} title={q || filter !== 'all' ? 'Không có đơn nào khớp' : 'Chưa có đơn nào'}
-          hint={q ? 'Thử tìm bằng tên hoặc sđt khác.' : filter !== 'all' ? 'Chọn “Tất cả” để xem mọi đơn.' : undefined}>
-          {!q && filter === 'all' && <Link className="btn primary" href="/orders/new">Tạo đơn đầu tiên</Link>}
+          hint={q ? 'Thử tìm bằng tên hoặc sđt khác.' : filter !== 'all' ? 'Chọn “Tất cả” để xem mọi đơn.' : 'Tạo đơn đầu tiên, mèo sẽ dậy làm việc ngay.'}>
+          {!q && filter === 'all' && <Link className="btn primary" href="/orders/new"><Icon name="plus" />Tạo đơn đầu tiên</Link>}
         </Empty>
       ) : [...days].map(([day, rows]) => (
         <section className="day" key={day}>

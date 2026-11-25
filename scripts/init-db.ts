@@ -1,11 +1,15 @@
-// Tạo database + bảng: npm run db:init
+// Tạo / nâng cấp database + bảng (chạy nhiều lần an toàn, không xoá dữ liệu):
+//   npm run db:init              → database trên máy
+//   npm run db:init -- --prod    → database từ xa (cần tài khoản có quyền CREATE / ALTER, vd. root)
 import 'dotenv/config';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import mysql from 'mysql2/promise';
 import { sslConfig } from '../lib/ssl';
+import { guardRemote } from './guard';
 
 async function main() {
+  guardRemote('db:init');
   const name = process.env.DB_NAME || 'miunyum';
   const conn = await mysql.createConnection({
     host: process.env.DB_HOST || '127.0.0.1',
@@ -25,21 +29,24 @@ async function main() {
   await conn.query(readFileSync(join(process.cwd(), 'db', 'schema.sql'), 'utf8'));
 
   // Nâng cấp database cũ: thêm cột còn thiếu (MySQL 8 không hỗ trợ ADD COLUMN IF NOT EXISTS)
-  const migrations: [table: string, column: string, ddl: string][] = [
+  const migrations: [table: string, column: string, ddl: string, after?: string][] = [
     ['users', 'token_version', 'ALTER TABLE users ADD COLUMN token_version INT UNSIGNED NOT NULL DEFAULT 0 AFTER display_name'],
+    // Tài khoản có sẵn giữ toàn quyền (owner); tài khoản tạo mới sau này mặc định là nhân viên
+    ['users', 'role', "ALTER TABLE users ADD COLUMN role VARCHAR(10) NOT NULL DEFAULT 'staff' AFTER token_version", "UPDATE users SET role = 'owner'"],
   ];
-  for (const [table, column, ddl] of migrations) {
+  for (const [table, column, ddl, after] of migrations) {
     const [rows] = await conn.query<mysql.RowDataPacket[]>(
       'SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME = ?',
       [name, table, column]);
     if (!rows.length) {
       await conn.query(ddl);
+      if (after) await conn.query(after);
       console.log(`  + Đã thêm cột ${table}.${column}`);
     }
   }
   await conn.end();
   console.log(`✔ Đã tạo bảng trong database "${name}".`);
-  console.log('  Tiếp theo: npm run user:create -- <tên_đăng_nhập> <mật_khẩu> [tên hiển thị]');
+  console.log('  Tiếp theo: npm run user:create -- <tên_đăng_nhập> <mật_khẩu> [tên hiển thị] [--role owner|staff]');
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

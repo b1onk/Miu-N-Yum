@@ -141,7 +141,7 @@ export default function OrdersPage() {
                   </button>
                   <MoreMenu label={`Thao tác với đơn của ${o.customer_name}`} items={[
                     { label: o.feedback?.length ? 'Sửa feedback' : 'Ghi feedback', icon: 'chat', onClick: () => setFbOrder(o) },
-                    { label: 'Xoá đơn', icon: 'x', danger: true, onClick: () => remove(o) },
+                    { label: 'Xoá đơn', icon: 'x', danger: true, owner: true, onClick: () => remove(o) },
                   ]} />
                 </div>
               </article>

@@ -46,7 +46,10 @@ MiuNyum là ứng dụng quản lý dành cho quán nhỏ, giúp chủ quán the
 
 ### 🔐 Bảo mật
 - Đăng nhập bằng tài khoản do quản trị viên cấp – không có chức năng tự đăng ký.
-- Mật khẩu mã hoá bcrypt, phiên đăng nhập lưu trong cookie httpOnly có ký số.
+- Mật khẩu mã hoá bcrypt, phiên đăng nhập lưu trong cookie httpOnly có ký số, đăng xuất là thu hồi phiên trên máy chủ.
+- Hai quyền: **chủ quán** (toàn quyền) và **nhân viên** (bán hàng; không xoá dữ liệu, không sao lưu, không sửa giá / định lượng).
+- Nhật ký thao tác (trang Cài đặt): ai làm gì, lúc nào, giữ cả nội dung đơn đã xoá.
+- Database dùng tài khoản ít quyền, máy dev dùng database riêng – xem `db/app-user.sql`.
 - Giới hạn số lần đăng nhập sai, mọi API đều kiểm tra quyền truy cập.
 
 ### 💾 Sao lưu

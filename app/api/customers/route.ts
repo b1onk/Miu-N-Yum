@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { execute, query, type RowDataPacket } from '@/lib/db';
-import { int, readJson, str, withAuth } from '@/lib/api';
+import { assertCreditLimit, int, readJson, str, withAuth } from '@/lib/api';
 import { applyRewards } from '@/lib/rewards';
 import { safe } from '@/lib/analytics';
 
@@ -18,10 +18,13 @@ export const GET = withAuth(async () => {
   }));
 });
 
-export const POST = withAuth(async (req) => {
+export const POST = withAuth(async (req, { user, audit }) => {
   const body = await readJson(req);
   const name = str(body.name, 'Tên khách hàng', { required: true });
-  const r = applyRewards(int(body.initialAmount, 'Số tiền'), 0);
+  const initial = int(body.initialAmount, 'Số tiền');
+  assertCreditLimit(user.role, initial);
+  const r = applyRewards(initial, 0);
   const res = await execute('INSERT INTO customers (name, balance, pending) VALUES (?, ?, ?)', [name, r.balance, r.pending]);
+  audit({ id: res.insertId, name, initial });
   return NextResponse.json({ id: res.insertId, name, ...r }, { status: 201 });
 });

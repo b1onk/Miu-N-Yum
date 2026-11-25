@@ -31,4 +31,4 @@ export const POST = withAuth(async (req) => {
   const price = int(body.price, 'Giá món');
   const res = await execute('INSERT INTO menu_items (name, price) VALUES (?, ?)', [name, price]);
   return NextResponse.json({ id: res.insertId, name, price }, { status: 201 });
-});
+}, { owner: true });

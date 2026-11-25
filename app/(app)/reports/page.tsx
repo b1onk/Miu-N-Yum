@@ -6,7 +6,7 @@ import type { Analytics, DishStat, RevenueReport } from '@/lib/types';
 import { DateRange } from '@/components/DateRange';
 import { BarList, ColumnChart, Delta, pctChange } from '@/components/charts';
 import { FeedbackItem, Stars } from '@/components/feedback';
-import { Empty, useMounted, dateVi, money, monthStartIso, numberVi, todayIso, useApi } from '@/components/ui';
+import { Empty, useMounted, dateVi, money, monthStartIso, numberVi, todayIso, useApi, useIsOwner } from '@/components/ui';
 
 // Trang mặc định lọc theo ngày hôm nay; HTML prerender mang ngày lúc build nên chỉ vẽ ở trình duyệt
 export default function ReportsPageGate() {
@@ -32,6 +32,7 @@ const short = (n: number) => {
 const monthVi = (m: string) => `T${Number(m.slice(5, 7))}/${m.slice(2, 4)}`;
 
 function ReportsPage() {
+  const isOwner = useIsOwner();
   const [from, setFrom] = useState(monthStartIso);
   const [to, setTo] = useState(todayIso);
   const [tab, setTab] = useState<Tab>('finance');
@@ -47,7 +48,7 @@ function ReportsPage() {
           <DateRange from={from} to={to} onChange={(f, t) => { setFrom(f); setTo(t); }} />
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <Link className="btn secondary" href="/advisor">Xem lời khuyên</Link>
-            <a className="btn primary" href={`/api/reports/revenue/export?${q}`} download>Xuất Excel</a>
+            {isOwner && <a className="btn primary" href={`/api/reports/revenue/export?${q}`} download>Xuất Excel</a>}
             <button className="btn ghost" onClick={() => window.print()}>In / PDF</button>
           </div>
         </div>

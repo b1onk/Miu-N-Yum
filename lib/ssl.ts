@@ -5,3 +5,8 @@ export function sslConfig() {
   const ca = process.env.DB_SSL_CA?.replace(/\\n/g, '\n').trim();
   return { rejectUnauthorized: true, minVersion: 'TLSv1.2', ...(ca ? { ca } : {}) };
 }
+
+/** Database nằm trên chính máy này? (dùng để cảnh báo / chặn chạy nhầm lên database thật) */
+export function isLocalDb(): boolean {
+  return ['127.0.0.1', 'localhost', '::1'].includes(process.env.DB_HOST || '127.0.0.1');
+}

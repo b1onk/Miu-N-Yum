@@ -133,7 +133,7 @@ export default function CustomersPage() {
                   <MoreMenu label={`Thao tác với ${c.name}`} items={[
                     { label: 'Feedback', icon: 'chat', onClick: () => setFbFor(c) },
                     { label: 'Sửa tên', icon: 'pencil', onClick: () => rename(c) },
-                    { label: 'Xoá khách', icon: 'x', danger: true, onClick: () => remove(c) },
+                    { label: 'Xoá khách', icon: 'x', danger: true, owner: true, onClick: () => remove(c) },
                   ]} />
                 </div>
               </article>

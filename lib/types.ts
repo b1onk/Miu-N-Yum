@@ -57,6 +57,8 @@ export interface IngredientUsage {
 }
 export interface Analytics {
   current: PeriodTotals; previous: PeriodTotals;
+  /** Doanh thu kỳ trước tính trọn ngày cuối; `previous` thì cắt theo giờ hiện tại khi kỳ này kết thúc hôm nay. */
+  previous_full_revenue: number;
   monthly: { month: string; revenue: number; import_cost: number; cogs: number; orders: number }[];
   weekday: { day: number; revenue: number; orders: number }[]; // 0 = Chủ nhật
   hours: { hour: number; revenue: number; orders: number }[];
@@ -101,3 +103,6 @@ export interface AiAnswer {
   grounded: boolean; warnings: string[]; model: string;
   usage?: { prompt: number; completion: number; total: number }; cached?: boolean; direct?: boolean;
 }
+
+/** owner: chủ quán (toàn quyền) · staff: nhân viên (bán hàng, không xoá / sao lưu / sửa giá). */
+export type Role = 'owner' | 'staff';

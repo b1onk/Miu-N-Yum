@@ -1,5 +1,5 @@
 import 'server-only';
-import { sslConfig } from './ssl';
+import { isLocalDb, sslConfig } from './ssl';
 import mysql, { type Pool, type PoolConnection, type RowDataPacket, type ResultSetHeader } from 'mysql2/promise';
 
 export const TIMEZONE = process.env.DB_TIMEZONE || '+07:00';
@@ -16,6 +16,13 @@ const poolKey = () =>
     process.env.DB_NAME, process.env.DB_SSL, process.env.DB_SSL_CA].join('|');
 
 function createPool(): Pool {
+  // Máy dev không nên dùng database / tài khoản thật: 1 thao tác thử cũng làm hỏng dữ liệu quán (xem db/app-user.sql)
+  if (process.env.NODE_ENV !== 'production' && !isLocalDb() && !/dev|test/i.test(process.env.DB_NAME || '')) {
+    console.warn(`⚠ ĐANG CHẠY DEV TRÊN DATABASE THẬT (${process.env.DB_HOST}/${process.env.DB_NAME || 'miunyum'}). Hãy dùng database riêng, vd. DB_NAME=miunyum_dev.`);
+  }
+  if (/(^|\.)root$/i.test(process.env.DB_USER || '') && !isLocalDb()) {
+    console.warn('⚠ App đang kết nối bằng tài khoản root. Hãy tạo tài khoản ít quyền theo db/app-user.sql.');
+  }
   const pool = mysql.createPool({
     host: process.env.DB_HOST || '127.0.0.1',
     port: Number(process.env.DB_PORT || 3306),

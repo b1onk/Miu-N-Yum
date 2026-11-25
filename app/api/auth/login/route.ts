@@ -1,9 +1,13 @@
+import { randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
+import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { query, type RowDataPacket } from '@/lib/db';
 import { clientIp, errorResponse, readJson, str } from '@/lib/api';
-import { sessionCookie, signSession } from '@/lib/session';
-import { blockedFor, hit, reset, waitText, type Rule } from '@/lib/ratelimit';
+import { writeAudit } from '@/lib/audit';
+import { DEVICE_COOKIE, deviceCookie, sessionCookie, signDevice, verifyDevice } from '@/lib/session';
+import { createSession } from '@/lib/sessions-db';
+import { consume, refund, waitText, type Rule } from '@/lib/ratelimit';
 
 interface UserRow extends RowDataPacket { id: number; username: string; password_hash: string; display_name: string; token_version: number }
 
@@ -13,13 +17,19 @@ const DUMMY_HASH = '$2b$10$AVQ8H7sfFhufjWoTvNqf.uTHZME88JFgXTbwf2XLs2xzUw9wCTWnW
 const MIN = 60_000;
 /** Chống dò mật khẩu, lưu trong DB nên dùng chung cho mọi instance:
  *  - cùng IP + tài khoản: 5 lần sai / 5 phút
- *  - cùng tài khoản (mọi IP — chống đổi IP liên tục hoặc giả X-Forwarded-For): 20 lần / 15 phút
- *  - cùng IP (mọi tài khoản — chống thử nhiều tên đăng nhập): 30 lần / 15 phút */
-function rules(ip: string, username: string): Rule[] {
+ *  - cùng IP (mọi tài khoản — chống thử nhiều tên đăng nhập): 30 lần / 15 phút
+ *  - cùng tài khoản (mọi IP — chống đổi IP liên tục hoặc giả X-Forwarded-For): 30 lần / 15 phút
+ *  Hai giới hạn theo IP được xét TRƯỚC giới hạn theo tài khoản, nên 1 IP tối đa 20 lần / 15 phút cho 1 tài khoản
+ *  → người lạ từ 1 IP không tự mình làm khoá tài khoản được.
+ *  - máy quen (có cookie thiết bị tin cậy): bộ đếm riêng 10 lần / 15 phút, không bị ảnh hưởng khi người lạ thử sai. */
+function stages(ip: string, username: string, deviceId: string | null): Rule[][] {
+  if (deviceId) return [[{ key: `login:dev:${deviceId}`, limit: 10, windowMs: 15 * MIN }]];
   return [
-    { key: `login:ipu:${ip}|${username}`, limit: 5, windowMs: 5 * MIN },
-    { key: `login:u:${username}`, limit: 20, windowMs: 15 * MIN },
-    { key: `login:ip:${ip}`, limit: 30, windowMs: 15 * MIN },
+    [
+      { key: `login:ipu:${ip}|${username}`, limit: 5, windowMs: 5 * MIN },
+      { key: `login:ip:${ip}`, limit: 30, windowMs: 15 * MIN },
+    ],
+    [{ key: `login:u:${username}`, limit: 30, windowMs: 15 * MIN }],
   ];
 }
 
@@ -32,30 +42,40 @@ export async function POST(req: Request) {
     if (password.length > 200) return NextResponse.json({ error: 'Sai tên đăng nhập hoặc mật khẩu.' }, { status: 401 });
 
     const ip = clientIp(req).slice(0, 64);
-    const limits = rules(ip, username);
-    const wait = await blockedFor(limits);
-    if (wait) {
-      return NextResponse.json({ error: `Đăng nhập sai quá nhiều lần. Thử lại sau ${waitText(wait)}.` },
-        { status: 429, headers: { 'Retry-After': String(wait) } });
-    }
-
     const [user] = await query<UserRow>(
       'SELECT id, username, password_hash, display_name, token_version FROM users WHERE username = ?', [username]);
+    const dev = await verifyDevice((await cookies()).get(DEVICE_COOKIE)?.value);
+    const trusted = dev && user && dev.uid === user.id && dev.tv === Number(user.token_version) ? dev.id : null;
+
+    // Trừ lượt TRƯỚC khi so mật khẩu (bcrypt chậm): gửi hàng trăm request song song cũng không lọt qua giới hạn
+    const limits = stages(ip, username, trusted);
+    for (const stage of limits) {
+      const wait = await consume(stage);
+      if (wait) {
+        return NextResponse.json({ error: `Đăng nhập sai quá nhiều lần. Thử lại sau ${waitText(wait)}.` },
+          { status: 429, headers: { 'Retry-After': String(wait) } });
+      }
+    }
+
     const ok = await bcrypt.compare(password, user?.password_hash ?? DUMMY_HASH);
     if (!user || !ok) {
-      await hit(limits);
+      await writeAudit({ userId: user?.id, username, action: 'ĐĂNG NHẬP SAI', ip });
       return NextResponse.json({ error: 'Sai tên đăng nhập hoặc mật khẩu.' }, { status: 401 });
     }
-    await reset([limits[0].key]);
+    // Đúng mật khẩu: trả lại lượt vừa trừ
+    await refund(limits.flat());
 
-    const sessionUser = { uid: user.id, username: user.username, name: user.display_name || user.username, tv: Number(user.token_version) };
-    const token = await signSession(sessionUser);
+    const tv = Number(user.token_version);
+    const sessionUser = { uid: user.id, username: user.username, name: user.display_name || user.username, tv };
+    const token = await createSession(sessionUser);
+    await writeAudit({ userId: user.id, username: user.username, action: 'ĐĂNG NHẬP', ip });
     // App mobile (client: 'mobile') nhận token trong body để tự lưu và gửi qua header Authorization
     if (body.client === 'mobile') {
       return NextResponse.json({ ok: true, token, user: { username: sessionUser.username, name: sessionUser.name } });
     }
     const res = NextResponse.json({ ok: true });
     res.cookies.set(sessionCookie(token));
+    res.cookies.set(deviceCookie(await signDevice({ uid: user.id, tv, id: trusted ?? randomBytes(16).toString('hex') })));
     return res;
   } catch (err) {
     return errorResponse(err);

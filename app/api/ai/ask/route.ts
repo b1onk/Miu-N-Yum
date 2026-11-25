@@ -13,4 +13,4 @@ export const POST = withAuth(async (req, { user }) => {
     // Chỉ dùng câu hỏi trước làm ngữ cảnh → cắt ngắn, tránh gửi body khổng lồ
     .map((h) => ({ role: h.role, content: h.content.slice(0, 500) }));
   return NextResponse.json(await ask(user.uid, question, history));
-});
+}, { audit: false });

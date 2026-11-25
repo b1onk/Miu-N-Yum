@@ -3,13 +3,14 @@
 import { useState } from 'react';
 import type { MenuItem } from '@/lib/types';
 import { Icon } from '@/components/icons';
-import { Empty, FilterChips, MoreMenu, api, money, useApi, useOpenParams, useUi } from '@/components/ui';
+import { Empty, FilterChips, MoreMenu, api, money, useApi, useIsOwner, useOpenParams, useUi } from '@/components/ui';
 import { FeedbackHistoryModal, Stars } from '@/components/feedback';
 import { RecipeModal } from '@/components/recipe';
 
 export default function MenuPage() {
   const { data, error, reload } = useApi<MenuItem[]>('/api/menu');
   const { notify, confirm, form } = useUi();
+  const isOwner = useIsOwner();
   const [filter, setFilter] = useState<'all' | 'norecipe'>('all');
   const [search, setSearch] = useState('');
   const [recipeFor, setRecipeFor] = useState<MenuItem | null>(null);
@@ -77,7 +78,7 @@ export default function MenuPage() {
           { key: 'all', label: 'Tất cả', count: menu.length },
           { key: 'norecipe', label: 'Chưa định lượng', count: menu.filter((m) => !m.recipe_count).length },
         ]} />
-        <button className="btn primary push" onClick={add}><Icon name="plus" size={16} strokeWidth={2.6} />Thêm món</button>
+        {isOwner && <button className="btn primary push" onClick={add}><Icon name="plus" size={16} strokeWidth={2.6} />Thêm món</button>}
       </div>
       {error && <div className="error-box">{error}</div>}
       {!data ? !error && <Empty title="Đang tải…" /> : !list.length ? (
@@ -97,11 +98,11 @@ export default function MenuPage() {
                   {m.recipe_count ? <>Giá vốn {money(m.unit_cost)} · <b style={{ color: m.price && (m.unit_cost ?? 0) / m.price > 0.45 ? 'var(--red)' : 'var(--brand-text)' }}>lãi {margin}%</b></> : 'Chưa có định lượng nên chưa tính được lãi'}
                 </div>
                 <div className="card-foot">
-                  <button className={'btn small ' + (m.recipe_count ? 'ghost' : 'secondary')} onClick={() => setRecipeFor(m)}>{m.recipe_count ? 'Sửa định lượng' : 'Thêm định lượng'}</button>
+                  {isOwner && <button className={'btn small ' + (m.recipe_count ? 'ghost' : 'secondary')} onClick={() => setRecipeFor(m)}>{m.recipe_count ? 'Sửa định lượng' : 'Thêm định lượng'}</button>}
                   <MoreMenu label={`Thao tác với ${m.name}`} items={[
-                    { label: 'Sửa tên, giá', icon: 'pencil', onClick: () => edit(m) },
+                    { label: 'Sửa tên, giá', icon: 'pencil', owner: true, onClick: () => edit(m) },
                     { label: 'Feedback', icon: 'chat', onClick: () => setFbFor(m) },
-                    { label: 'Xoá món', icon: 'x', danger: true, onClick: () => remove(m) },
+                    { label: 'Xoá món', icon: 'x', danger: true, owner: true, onClick: () => remove(m) },
                   ]} />
                 </div>
               </article>

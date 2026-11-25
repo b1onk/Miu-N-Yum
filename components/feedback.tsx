@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { Feedback, Order } from '@/lib/types';
-import { Empty, Modal, api, dateTimeVi, useApi, useUi } from './ui';
+import { Empty, Modal, api, dateTimeVi, useApi, useIsOwner, useUi } from './ui';
 
 /** Hiển thị số sao (vd 4.3★). */
 export function Stars({ value, count }: { value: number | null | undefined; count?: number }) {
@@ -115,6 +115,7 @@ export function FeedbackHistoryModal({ title, query, addFor, onClose, onChanged 
     }
   };
 
+  const isOwner = useIsOwner();
   const remove = async (f: Feedback) => {
     if (!(await confirm({ title: 'Xoá feedback', text: 'Xoá đánh giá này?', confirmText: 'Xoá', danger: true }))) return;
     try {
@@ -143,7 +144,7 @@ export function FeedbackHistoryModal({ title, query, addFor, onClose, onChanged 
       {list.error && <div className="error-box" style={{ marginTop: 12 }}>{list.error}</div>}
       <div className="fb-history">
         {!list.data ? <Empty title="Đang tải…" /> : !items.length ? <Empty title="Chưa có feedback" /> : items.map((f) => (
-          <FeedbackItem key={f.id} f={f} onDelete={() => remove(f)} />
+          <FeedbackItem key={f.id} f={f} onDelete={isOwner ? () => remove(f) : undefined} />
         ))}
       </div>
       <div className="modal-actions"><button type="button" className="btn ghost" onClick={close}>Đóng</button></div>

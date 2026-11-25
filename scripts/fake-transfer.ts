@@ -2,15 +2,17 @@
 //   npm run transfer:test                          → 50.000đ vào http://localhost:3000
 //   npm run transfer:test -- 120000 "Ban 5 tra tien"
 //   npm run transfer:test -- 50000 "test" https://ten-mien.netlify.app
-//   npm run transfer:test -- --clean               → xoá các giao dịch test khỏi database
+//   npm run transfer:test -- --clean               → xoá các giao dịch test khỏi database (database từ xa: thêm --prod)
 // Giao dịch giả có gateway = "TEST" để dễ nhận biết và dọn.
 import { config } from 'dotenv';
 import mysql from 'mysql2/promise';
 import { sslConfig } from '../lib/ssl';
+import { guardRemote } from './guard';
 
 config({ path: ['.env.local', '.env'], quiet: true });
 
 async function clean() {
+  guardRemote('transfer:test --clean');
   const conn = await mysql.createConnection({
     host: process.env.DB_HOST || '127.0.0.1',
     port: Number(process.env.DB_PORT || 3306),
@@ -25,7 +27,8 @@ async function clean() {
 }
 
 async function send() {
-  const [amountArg, content = 'Chuyen khoan thu nghiem', base = 'http://localhost:3000'] = process.argv.slice(2);
+  const args = process.argv.slice(2).filter((a) => a !== '--prod');
+  const [amountArg, content = 'Chuyen khoan thu nghiem', base = 'http://localhost:3000'] = args;
   const amount = Number(amountArg || 50000);
   const key = process.env.SEPAY_WEBHOOK_KEY;
   if (!key) {

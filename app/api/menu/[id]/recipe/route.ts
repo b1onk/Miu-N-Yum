@@ -19,7 +19,7 @@ async function recipeOf(menuId: number): Promise<{ lines: RecipeLine[]; unit_cos
 export const GET = withAuth<Ctx>(async (_req, { params }) => NextResponse.json(await recipeOf(await idParam(params))));
 
 // PUT: { lines: [{ ingredientId, quantity }] } — thay toàn bộ định lượng của món
-export const PUT = withAuth<Ctx>(async (req, { params }) => {
+export const PUT = withAuth<Ctx>(async (req, { params, audit }) => {
   const id = await idParam(params);
   const body = await readJson(req);
   const raw = Array.isArray(body.lines) ? (body.lines as { ingredientId?: unknown; quantity?: unknown }[]) : [];
@@ -39,6 +39,8 @@ export const PUT = withAuth<Ctx>(async (req, { params }) => {
       const [found] = await conn.query<RowDataPacket[]>('SELECT id FROM ingredients WHERE id IN (?)', [[...lines.keys()]]);
       if (found.length !== lines.size) throw new ApiError(400, 'Có nguyên liệu không còn trong kho.');
     }
+    const [old] = await conn.query<RowDataPacket[]>('SELECT ingredient_id, quantity FROM recipe_items WHERE menu_item_id = ?', [id]);
+    audit({ before: old, after: [...lines] });
     await conn.query('DELETE FROM recipe_items WHERE menu_item_id = ?', [id]);
     if (lines.size) {
       await conn.query('INSERT INTO recipe_items (menu_item_id, ingredient_id, quantity) VALUES ?',
@@ -46,4 +48,4 @@ export const PUT = withAuth<Ctx>(async (req, { params }) => {
     }
   });
   return NextResponse.json(await recipeOf(id));
-});
+}, { owner: true });

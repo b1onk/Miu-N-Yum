@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server';
-import { execute, transaction, type RowDataPacket } from '@/lib/db';
-import { ApiError, idParam, int, readJson, str, withAuth } from '@/lib/api';
+import { execute, query, transaction, type RowDataPacket } from '@/lib/db';
+import { ApiError, assertCreditLimit, idParam, int, readJson, str, withAuth } from '@/lib/api';
 import { applyRewards } from '@/lib/rewards';
 
 type Ctx = { params: Promise<{ id: string }> };
 
 // action: rename | addMoney | redeem
-export const PATCH = withAuth<Ctx>(async (req, { params }) => {
+export const PATCH = withAuth<Ctx>(async (req, { params, user, audit }) => {
   const id = await idParam(params);
   const body = await readJson(req);
   return transaction(async (conn) => {
@@ -21,6 +21,7 @@ export const PATCH = withAuth<Ctx>(async (req, { params }) => {
         break;
       case 'addMoney': {
         const amount = int(body.amount, 'Số tiền', { min: 1 });
+        assertCreditLimit(user.role, amount);
         ({ balance, pending } = applyRewards(Number(balance) + amount, Number(pending)));
         break;
       }
@@ -33,13 +34,15 @@ export const PATCH = withAuth<Ctx>(async (req, { params }) => {
         throw new ApiError(400, 'Thao tác không hợp lệ.');
     }
     await conn.query('UPDATE customers SET name = ?, balance = ?, pending = ? WHERE id = ?', [name, balance, pending, id]);
+    audit({ action: body.action, redeemed, before: { name: c.name, balance: c.balance, pending: c.pending }, after: { name, balance, pending } });
     return NextResponse.json({ id, name, balance, pending, redeemed });
   });
 });
 
-export const DELETE = withAuth<Ctx>(async (_req, { params }) => {
+export const DELETE = withAuth<Ctx>(async (_req, { params, audit }) => {
   const id = await idParam(params);
+  audit({ deleted: await query<RowDataPacket>('SELECT * FROM customers WHERE id = ?', [id]) });
   const res = await execute('DELETE FROM customers WHERE id = ?', [id]);
   if (!res.affectedRows) throw new ApiError(404, 'Không tìm thấy khách hàng.');
   return NextResponse.json({ ok: true });
-});
+}, { owner: true });

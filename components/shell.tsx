@@ -6,7 +6,7 @@ import { flushSync } from 'react-dom';
 import { usePathname } from 'next/navigation';
 import { Cat, PetCat } from './cats';
 import { Icon, type IconName } from './icons';
-import { Modal, monthStartIso, prefetchApi, todayIso, useApi } from './ui';
+import { Modal, monthStartIso, prefetchApi, todayIso, useMe } from './ui';
 
 // data(): các API trang đó gọi lúc mở, để tải trước khi rê chuột / chạm vào tab
 const range = () => `from=${monthStartIso()}&to=${todayIso()}`;
@@ -102,8 +102,8 @@ export function NewOrderButton() {
 /** Chân sidebar: mèo ngủ + tài khoản, bấm để vào Cài đặt. */
 export function UserBox() {
   const path = usePathname();
-  const me = useApi<{ username: string; name: string }>('/api/auth/me');
-  const name = me.data ? me.data.name || me.data.username : '';
+  const me = useMe();
+  const name = me ? me.name || me.username : '';
   return (
     <div className="side-foot">
       <PetCat coat="cam" pose="sleep" size={112} className="side-cat" />

@@ -35,7 +35,7 @@ export const GET = withAuth(async (req) => {
   });
 });
 
-export const POST = withAuth(async (req, { user }) => {
+export const POST = withAuth(async (req, { user, audit }) => {
   const body = await readJson(req);
   const name = str(body.name, 'Tên khách', { required: true });
   const phone = str(body.phone, 'Số điện thoại', { max: 20 });
@@ -71,6 +71,7 @@ export const POST = withAuth(async (req, { user }) => {
         [lines.map((l) => [orderId, l.menuId, l.name, l.price, l.qty])]);
     }
     const earned = body.earn !== false && total > 0 ? await earnPoints(conn, orderId) : null;
+    audit({ id: orderId, name, total, custom });
     return NextResponse.json({ id: orderId, total, earned }, { status: 201 });
   });
 });

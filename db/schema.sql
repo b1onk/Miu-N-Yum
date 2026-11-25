@@ -7,6 +7,8 @@ CREATE TABLE IF NOT EXISTS users (
   display_name VARCHAR(100) NOT NULL DEFAULT '',
   -- Tăng lên khi đổi mật khẩu → mọi phiên đăng nhập cũ hết hiệu lực
   token_version INT UNSIGNED NOT NULL DEFAULT 0,
+  -- owner: chủ quán, toàn quyền · staff: nhân viên (không xoá, không sao lưu, không sửa giá / định lượng)
+  role VARCHAR(10) NOT NULL DEFAULT 'staff',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -129,4 +131,36 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   hits INT UNSIGNED NOT NULL DEFAULT 0,
   reset_at BIGINT UNSIGNED NOT NULL,
   INDEX idx_rate_limits_reset (reset_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Phiên đăng nhập. Xoá dòng = thu hồi phiên (đăng xuất, đổi mật khẩu). expires_at = ms epoch.
+CREATE TABLE IF NOT EXISTS sessions (
+  id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  expires_at BIGINT UNSIGNED NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_sessions_user (user_id),
+  INDEX idx_sessions_expires (expires_at),
+  CONSTRAINT fk_sessions_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Nhật ký thao tác: ai làm gì, lúc nào, từ đâu. Giữ 1 năm. Không có khoá ngoại để xoá tài khoản vẫn còn nhật ký.
+CREATE TABLE IF NOT EXISTS audit_log (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NULL,
+  username VARCHAR(50) NOT NULL DEFAULT '',
+  action VARCHAR(120) NOT NULL,
+  detail TEXT NOT NULL,
+  ip VARCHAR(64) NOT NULL DEFAULT '',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_audit_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Bản chụp dữ liệu tự động trước mỗi lần nhập sao lưu (JSON nén gzip), giữ 5 bản gần nhất.
+CREATE TABLE IF NOT EXISTS restore_points (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  created_by VARCHAR(50) NOT NULL DEFAULT '',
+  size INT UNSIGNED NOT NULL,
+  data LONGBLOB NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

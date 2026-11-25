@@ -2,7 +2,9 @@ import 'server-only';
 import { cookies, headers } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { SESSION_COOKIE, bearerToken, clearedSessionCookie, verifySession, type SessionPayload } from './session';
-import { query, type RowDataPacket } from './db';
+import { liveSession } from './sessions-db';
+import { writeAudit } from './audit';
+import type { Role } from './types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -10,47 +12,51 @@ export class ApiError extends Error {
   }
 }
 
-export async function getSession(): Promise<SessionPayload | null> {
+export type CurrentUser = SessionPayload & { role: Role };
+
+/** fresh = true: luôn hỏi DB (thao tác ghi, dữ liệu nhạy cảm) để phiên đã thu hồi mất hiệu lực ngay trên mọi instance. */
+export async function getSession(fresh = true): Promise<CurrentUser | null> {
   // Web dùng cookie httpOnly, app mobile gửi token qua header Authorization
   const token = bearerToken((await headers()).get('authorization')) ?? (await cookies()).get(SESSION_COOKIE)?.value;
   const session = await verifySession(token);
   if (!session) return null;
-  // Đảm bảo tài khoản còn tồn tại và token chưa bị thu hồi (đổi mật khẩu → token_version tăng).
-  // Nhớ kết quả 60 giây để không phải query thêm 1 lần cho mỗi request.
-  const cached = userSeen.get(session.uid);
-  if (cached && Date.now() - cached.at < USER_CHECK_TTL) return cached.tv === session.tv ? session : null;
-  const rows = await query<RowDataPacket>('SELECT token_version FROM users WHERE id = ?', [session.uid]);
-  if (!rows.length) {
-    userSeen.delete(session.uid);
-    return null;
-  }
-  const tv = Number(rows[0].token_version);
-  userSeen.set(session.uid, { tv, at: Date.now() });
-  return tv === session.tv ? session : null;
+  const live = await liveSession(session.uid, session.tv, session.sid, fresh);
+  return live ? { ...session, role: live.role } : null;
 }
 
-const USER_CHECK_TTL = 60_000;
-const userSeen = new Map<number, { tv: number; at: number }>();
-
-/** Xoá cache kiểm tra tài khoản (gọi ngay sau khi đổi mật khẩu trên instance này). */
-export function forgetUser(uid: number) {
-  userSeen.delete(uid);
+interface AuthOpts {
+  /** Chỉ chủ quán (role = owner) được dùng. */
+  owner?: boolean;
+  /** false: không ghi nhật ký (vd. hỏi AI). */
+  audit?: boolean;
 }
+/** audit(detail): thêm chi tiết vào nhật ký (vd. nội dung đơn vừa xoá). Gọi trong GET thì GET đó cũng được ghi. */
+type Handler<C> = (req: Request, ctx: C & { user: CurrentUser; audit: (detail: unknown) => void }) => Promise<Response>;
 
-type Handler<C> = (req: Request, ctx: C & { user: SessionPayload }) => Promise<Response>;
-
-/** Bọc route handler: bắt buộc đăng nhập + trả lỗi dạng JSON. */
-export function withAuth<C extends object>(fn: Handler<C>) {
+/** Bọc route handler: bắt buộc đăng nhập, kiểm tra quyền, ghi nhật ký, trả lỗi dạng JSON. */
+export function withAuth<C extends object>(fn: Handler<C>, opts: AuthOpts = {}) {
   return async (req: Request, ctx: C): Promise<Response> => {
     try {
-      const user = await getSession();
+      const write = req.method !== 'GET' && req.method !== 'HEAD';
+      const user = await getSession(write || !!opts.owner);
       if (!user) {
         // Xoá cookie hỏng/đã thu hồi, nếu không proxy vẫn thấy chữ ký hợp lệ và chuyển /login ↔ / mãi
         const res = NextResponse.json({ error: 'Bạn cần đăng nhập.' }, { status: 401 });
         res.cookies.set(clearedSessionCookie());
         return res;
       }
-      return await fn(req, { ...ctx, user });
+      const path = new URL(req.url).pathname;
+      const log = (action: string, detail?: unknown) =>
+        writeAudit({ userId: user.uid, username: user.username, action, detail, ip: clientIp(req) });
+      if (opts.owner && user.role !== 'owner') {
+        await log(`TỪ CHỐI ${req.method} ${path}`);
+        throw new ApiError(403, 'Chỉ tài khoản chủ quán được dùng chức năng này.');
+      }
+      let detail: unknown;
+      let noted = false;
+      const res = await fn(req, { ...ctx, user, audit: (d) => { detail = d; noted = true; } });
+      if ((write || noted) && opts.audit !== false && res.status < 400) await log(`${req.method} ${path}`, detail);
+      return res;
     } catch (err) {
       return errorResponse(err);
     }
@@ -65,6 +71,7 @@ const DB_ERRORS: Record<string, string> = {
   ER_ACCESS_DENIED_ERROR: 'MySQL từ chối đăng nhập. Kiểm tra DB_USER/DB_PASSWORD.',
   ER_BAD_DB_ERROR: 'Chưa có database. Hãy chạy: npm run db:init',
   ER_NO_SUCH_TABLE: 'Chưa có bảng dữ liệu. Hãy chạy: npm run db:init',
+  ER_BAD_FIELD_ERROR: 'Cấu trúc bảng đã cũ. Hãy chạy: npm run db:init',
   HANDSHAKE_SSL_ERROR: 'Lỗi SSL khi kết nối MySQL. Kiểm tra DB_SSL.',
 };
 
@@ -143,6 +150,8 @@ export function decimal(v: unknown, field: string): number {
   return n;
 }
 
+export const MAX_ID = 4_294_967_295; // INT UNSIGNED
+
 export async function idParam(params: Promise<{ id: string }>): Promise<number> {
   const { id } = await params;
   const n = Number(id);
@@ -166,10 +175,21 @@ export function isDate(s: string): boolean {
   return DATE_RE.test(s) && !Number.isNaN(Date.parse(s));
 }
 
-/** Ngày hôm nay theo múi giờ DB_TIMEZONE (mặc định +07:00). */
-export function todayLocal(): string {
+/** Bây giờ theo múi giờ DB_TIMEZONE (mặc định +07:00), dạng "YYYY-MM-DD HH:MM:SS". */
+export function nowLocal(): string {
   const tz = process.env.DB_TIMEZONE || '+07:00';
   const m = /^([+-])(\d{2}):(\d{2})$/.exec(tz);
   const offsetMin = m ? (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) : 420;
-  return new Date(Date.now() + offsetMin * 60_000).toISOString().slice(0, 10);
+  return new Date(Date.now() + offsetMin * 60_000).toISOString().slice(0, 19).replace('T', ' ');
+}
+
+/** Ngày hôm nay theo múi giờ DB_TIMEZONE. */
+export const todayLocal = () => nowLocal().slice(0, 10);
+
+/** Nhân viên chỉ được cộng tay tối đa số tiền này mỗi lần (điểm từ đơn hàng không bị giới hạn). */
+const STAFF_CREDIT_MAX = 5_000_000;
+export function assertCreditLimit(role: Role, amount: number): void {
+  if (role !== 'owner' && amount > STAFF_CREDIT_MAX) {
+    throw new ApiError(403, 'Nhân viên chỉ được cộng tối đa 5.000.000đ mỗi lần. Hãy nhờ chủ quán.');
+  }
 }

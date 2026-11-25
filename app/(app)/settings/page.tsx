@@ -1,18 +1,56 @@
 'use client';
 
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { PetCat } from '@/components/cats';
 import { Icon } from '@/components/icons';
 import { FxToggle, ThemeToggle } from '@/components/shell';
-import { api, clearApiCache, useApi, useUi } from '@/components/ui';
+import { api, clearApiCache, dateTimeVi, useApi, useMe, useUi } from '@/components/ui';
+
+interface RestorePoint { id: number; created_by: string; size: number; created_at: string }
+interface AuditRow { id: number; username: string; action: string; detail: string; ip: string; created_at: string }
+
+/** Nhật ký thao tác (chỉ chủ quán): ai làm gì, lúc nào; bấm để xem chi tiết, kể cả nội dung đã xoá. */
+function AuditLog() {
+  const { notify } = useUi();
+  const first = useApi<AuditRow[]>('/api/audit');
+  const [more, setMore] = useState<AuditRow[]>([]);
+  const [end, setEnd] = useState(false);
+  const rows = [...(first.data ?? []), ...more];
+  const loadMore = async () => {
+    try {
+      const next = await api<AuditRow[]>(`/api/audit?before=${rows[rows.length - 1].id}`);
+      setMore((m) => [...m, ...next]);
+      setEnd(next.length < 50);
+    } catch (e) {
+      notify((e as Error).message, 'err');
+    }
+  };
+  return (
+    <section className="panel">
+      <h2>Nhật ký thao tác</h2>
+      {first.error && <div className="error-box">{first.error}</div>}
+      <div className="audit">
+        {rows.map((r) => (
+          <details key={r.id}>
+            <summary><b>{r.username}</b> {r.action}<small>{dateTimeVi(r.created_at)}{r.ip && ' · ' + r.ip}</small></summary>
+            {r.detail && <pre>{r.detail}</pre>}
+          </details>
+        ))}
+      </div>
+      {rows.length >= 50 && !end && <button className="btn ghost" type="button" onClick={loadMore}>Xem thêm</button>}
+    </section>
+  );
+}
 
 export default function SettingsPage() {
   const router = useRouter();
   const { notify, confirm, form } = useUi();
-  const me = useApi<{ username: string; name: string }>('/api/auth/me');
+  const me = useMe();
+  const isOwner = me?.role === 'owner';
+  const points = useApi<RestorePoint[]>(isOwner ? '/api/backup/points' : null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const name = me.data ? me.data.name || me.data.username : '';
+  const name = me ? me.name || me.username : '';
 
   async function changePassword() {
     const v = await form({
@@ -50,12 +88,13 @@ export default function SettingsPage() {
     }
     if (!(await confirm({
       title: 'Nhập bản sao lưu',
-      text: 'Dữ liệu khách hàng, thực đơn và đơn hàng hiện tại trên máy chủ sẽ bị THAY THẾ bằng dữ liệu trong file. Tiếp tục?',
+      text: 'Dữ liệu hiện tại trên máy chủ (khách, thực đơn, đơn hàng, và kho, định lượng, feedback nếu file có) sẽ bị THAY THẾ bằng dữ liệu trong file. Hệ thống tự chụp lại dữ liệu hiện tại trước khi thay. Tiếp tục?',
       confirmText: 'Nhập dữ liệu', danger: true,
     }))) return;
     try {
       const r = await api<{ customers: number; menu: number; orders: number }>('/api/backup', { method: 'POST', json: parsed });
       clearApiCache();
+      points.reload();
       notify(`Đã nhập ${r.customers} khách, ${r.menu} món, ${r.orders} đơn.`, 'love');
     } catch (e) {
       notify((e as Error).message, 'err');
@@ -66,7 +105,7 @@ export default function SettingsPage() {
     <div className="settings">
       <section className="panel set-account">
         <PetCat coat="ca" pose="sit" size={96} />
-        <div><h2>{name || 'Tài khoản'}</h2><p className="sub">{me.data?.username && `Tên đăng nhập: ${me.data.username}`}</p></div>
+        <div><h2>{name || 'Tài khoản'}</h2><p className="sub">{me && `Tên đăng nhập: ${me.username} · ${isOwner ? 'Chủ quán' : 'Nhân viên'}`}</p></div>
         <div className="set-actions">
           <button className="btn secondary" onClick={changePassword}><Icon name="key" size={16} />Đổi mật khẩu</button>
           <button className="btn danger" onClick={logout}><Icon name="logout" size={16} />Đăng xuất</button>
@@ -77,19 +116,26 @@ export default function SettingsPage() {
         <div className="set-row"><div><b>Màu nền</b><small>Áp dụng cho máy này</small></div><ThemeToggle /></div>
         <div className="set-row"><div><b>Chuyển động</b><small>Tắt nếu máy chậm hoặc thấy rối mắt</small></div><FxToggle /></div>
       </section>
-      <section className="panel">
+      {isOwner && <section className="panel">
         <h2>Sao lưu dữ liệu</h2>
         <div className="set-row">
           <div><b>Xuất dữ liệu</b><small>Tải toàn bộ dữ liệu ra file JSON</small></div>
           <a className="btn secondary" href="/api/backup" download><Icon name="download" size={16} />Xuất JSON</a>
         </div>
         <div className="set-row">
-          <div><b>Nhập bản sao lưu</b><small>Thay thế khách, thực đơn và đơn hàng hiện có</small></div>
+          <div><b>Nhập bản sao lưu</b><small>Thay thế dữ liệu hiện có bằng dữ liệu trong file</small></div>
           <button className="btn danger" type="button" onClick={() => fileRef.current?.click()}>Chọn file…</button>
           <input ref={fileRef} type="file" accept=".json,application/json" hidden
             onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importBackup(f); }} />
         </div>
-      </section>
+        {points.data?.map((p) => (
+          <div className="set-row" key={p.id}>
+            <div><b>Bản chụp trước khi nhập</b><small>{dateTimeVi(p.created_at)} · {p.created_by} · {Math.max(1, Math.round(p.size / 1024))} KB</small></div>
+            <a className="btn ghost" href={`/api/backup?point=${p.id}`} download><Icon name="download" size={16} />Tải về</a>
+          </div>
+        ))}
+      </section>}
+      {isOwner && <AuditLog />}
     </div>
   );
 }

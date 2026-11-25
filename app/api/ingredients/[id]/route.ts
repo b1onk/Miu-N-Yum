@@ -17,13 +17,14 @@ export const PATCH = withAuth<Ctx>(async (req, { params }) => {
     throw err;
   }
   return NextResponse.json({ id, name, unit });
-});
+}, { owner: true });
 
-export const DELETE = withAuth<Ctx>(async (_req, { params }) => {
+export const DELETE = withAuth<Ctx>(async (_req, { params, audit }) => {
   const id = await idParam(params);
   const [used] = await query<RowDataPacket>('SELECT COUNT(*) AS n FROM stock_imports WHERE ingredient_id = ?', [id]);
   if (Number(used.n) > 0) throw new ApiError(409, 'Nguyên liệu đã có phiếu nhập, hãy xoá các phiếu nhập trước.');
+  audit({ deleted: await query<RowDataPacket>('SELECT * FROM ingredients WHERE id = ?', [id]) });
   const res = await execute('DELETE FROM ingredients WHERE id = ?', [id]);
   if (!res.affectedRows) throw new ApiError(404, 'Không tìm thấy nguyên liệu.');
   return NextResponse.json({ ok: true });
-});
+}, { owner: true });

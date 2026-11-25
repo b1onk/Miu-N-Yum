@@ -195,7 +195,9 @@ export function Empty({ icon, title, hint, coat, pose, children }: { icon?: stri
 }
 
 /** Nút ⋯ chứa các thao tác phụ của một dòng. */
-export function MoreMenu({ label, items }: { label: string; items: { label: string; icon?: IconName; danger?: boolean; onClick: () => void }[] }) {
+export function MoreMenu({ label, items }: { label: string; items: { label: string; icon?: IconName; danger?: boolean; owner?: boolean; onClick: () => void }[] }) {
+  const isOwner = useIsOwner();
+  const shown = items.filter((i) => isOwner || !i.owner);
   const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -229,15 +231,16 @@ export function MoreMenu({ label, items }: { label: string; items: { label: stri
   const toggle = () => {
     if (open) return setPos(null);
     const r = btn.current!.getBoundingClientRect();
-    const h = items.length * 44 + 12;
+    const h = shown.length * 44 + 12;
     setPos({ top: r.bottom + h + 8 > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4, right: document.documentElement.clientWidth - r.right });
   };
+  if (!shown.length) return null;
   return (
     <>
       <button ref={btn} type="button" className="icon-btn more-btn" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={toggle}><Icon name="more" strokeWidth={3} /></button>
       {pos && createPortal(
         <div ref={menu} className="pop-menu" role="menu" style={pos}>
-          {items.map((it) => (
+          {shown.map((it) => (
             <button key={it.label} type="button" role="menuitem" className={it.danger ? 'danger' : undefined} onClick={() => { setPos(null); it.onClick(); }}>
               {it.icon && <Icon name={it.icon} size={16} />}{it.label}
             </button>
@@ -332,3 +335,9 @@ export function useApi<T>(url: string | null) {
   }, [url, reload]);
   return { data, error, loading, reload, setData };
 }
+
+/* ---------- Tài khoản đang đăng nhập ---------- */
+export interface Me { username: string; name: string; role: 'owner' | 'staff' }
+export const useMe = () => useApi<Me>('/api/auth/me').data;
+/** Ẩn nút chỉ dành cho chủ quán. Máy chủ vẫn tự kiểm tra quyền; đây chỉ là giao diện. */
+export const useIsOwner = () => useMe()?.role === 'owner';

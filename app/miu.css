@@ -64,7 +64,7 @@ h1,h2,h3,.money,.stat-value,.wordmark{letter-spacing:-.01em}
 .tabs button,.toggle button,.theme-seg button{font-weight:700}
 .chips{border-radius:99px}
 .chips .btn{padding:0 14px}
-.chips.has-ind::before{border-radius:99px}
+.chips.has-ind::before{border-radius:0;box-shadow:0 0 0 1px var(--brand-soft)}
 .pills{position:relative;display:flex;gap:2px;background:var(--hover);padding:4px;border-radius:99px;max-width:100%;overflow-x:auto;scrollbar-width:none}
 .pills button{border:0;background:none;height:34px;padding:0 14px;border-radius:99px;font-weight:700;color:var(--muted);cursor:pointer;white-space:nowrap;flex:none}
 .pills button[aria-pressed="true"]{color:var(--text);background:var(--seg-on)}
@@ -215,6 +215,11 @@ table.data tfoot td{border-top-color:var(--line-strong)}
 .set-row .theme-seg{margin:0;width:180px;flex:none}
 .set-row .theme-seg button{height:36px}
 .set-row .btn{flex:none}
+.audit{max-height:420px;overflow:auto;margin-bottom:12px}
+.audit details{padding:10px 0;border-bottom:1px solid var(--line)}
+.audit summary{cursor:pointer;overflow-wrap:anywhere}
+.audit small{display:block;color:var(--muted);font-size:13px}
+.audit pre{margin:8px 0 0;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 
 /* ===== Hộp thoại, toast, khung trống ===== */
 .modal{border-radius:24px;padding:22px;position:relative;overscroll-behavior:contain}

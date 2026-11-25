@@ -111,7 +111,7 @@ export function adviseFor(
   if (elapsed < w.daysTotal && elapsed >= 2) {
     const proj = projection?.total ?? (c.revenue / elapsed) * w.daysTotal;
     const left = Math.max(1, w.daysTotal - elapsed);
-    const vsPrevFull = projection && p.revenue ? change(proj, (p.revenue / daysBetween(w.prevFrom, w.prevTo)) * w.daysTotal) : null;
+    const vsPrevFull = projection && a.previous_full_revenue ? change(proj, (a.previous_full_revenue / daysBetween(w.prevFrom, w.prevTo)) * w.daysTotal) : null;
     push({ level: 'info', topic: 'Dự báo', title: `Dự báo cả ${w.noun}: ~${vnd(proj)}`,
       detail: projection
         ? `Theo mô hình thống kê (khoảng 80%: ${vnd(projection.low)} – ${vnd(projection.high)}).` + (vsPrevFull !== null ? ` Xu hướng ${pct(vsPrevFull)} so với nhịp kỳ trước.` : '')

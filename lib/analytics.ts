@@ -1,10 +1,13 @@
 import 'server-only';
 import { query, type RowDataPacket } from './db';
+import { nowLocal } from './api';
 import type { Analytics, DishStat, Feedback, IngredientUsage, PeriodTotals } from './types';
 
 const num = (v: unknown) => Number(v) || 0;
 const round = (n: number, d = 1) => Math.round(n * 10 ** d) / 10 ** d;
 const END = 'DATE_ADD(?, INTERVAL 1 DAY)'; // khoảng ngày [from, to] tính cả ngày cuối
+/** Mốc kết thúc kỳ: hết ngày `to`, hoặc tới giờ `until` (HH:MM:SS) của ngày đó. */
+const endAt = (to: string, until?: string) => (until ? `${to} ${until}` : `${addDays(to, 1)} 00:00:00`);
 
 /** Bảng feedback / recipe_items mới thêm: chưa chạy db:init thì coi như chưa có dữ liệu thay vì báo lỗi. */
 export class MissingTables { static hit = false }
@@ -77,14 +80,14 @@ export async function costBook(): Promise<CostBook> {
 /* ---------- Tổng hợp 1 kỳ ---------- */
 interface ItemRow { menu_item_id: number | null; name: string; qty: number; revenue: number; orders: number; customers: number }
 
-async function itemRows(from: string, to: string): Promise<ItemRow[]> {
+async function itemRows(from: string, to: string, until?: string): Promise<ItemRow[]> {
   const rows = await query<RowDataPacket>(
     `SELECT oi.menu_item_id, oi.name, SUM(oi.qty) AS qty,
             SUM(CASE WHEN o.custom_amount = 0 THEN oi.price * oi.qty ELSE 0 END) AS revenue,
             COUNT(DISTINCT o.id) AS orders, COUNT(DISTINCT o.customer_name) AS customers
        FROM order_items oi JOIN orders o ON o.id = oi.order_id
-      WHERE o.created_at >= ? AND o.created_at < ${END}
-      GROUP BY oi.menu_item_id, oi.name`, [from, to]);
+      WHERE o.created_at >= ? AND o.created_at < ?
+      GROUP BY oi.menu_item_id, oi.name`, [from, endAt(to, until)]);
   return rows.map((r) => ({
     menu_item_id: r.menu_item_id == null ? null : num(r.menu_item_id), name: r.name,
     qty: num(r.qty), revenue: num(r.revenue), orders: num(r.orders), customers: num(r.customers),
@@ -94,18 +97,19 @@ async function itemRows(from: string, to: string): Promise<ItemRow[]> {
 const cogsOf = (items: ItemRow[], book: CostBook) =>
   items.reduce((s, i) => s + (i.menu_item_id ? (book.dishCost.get(i.menu_item_id) ?? 0) * i.qty : 0), 0);
 
-export async function periodTotals(from: string, to: string, book: CostBook, items?: ItemRow[]): Promise<PeriodTotals> {
+export async function periodTotals(from: string, to: string, book: CostBook, items?: ItemRow[], until?: string): Promise<PeriodTotals> {
+  const end = endAt(to, until);
   const [[o], [ret], [imp], [fb], rows] = await Promise.all([
     query<RowDataPacket>(
       `SELECT COUNT(*) AS orders, COALESCE(SUM(total), 0) AS revenue, COUNT(DISTINCT customer_name) AS customers
-         FROM orders WHERE created_at >= ? AND created_at < ${END}`, [from, to]),
+         FROM orders WHERE created_at >= ? AND created_at < ?`, [from, end]),
     query<RowDataPacket>(
       `SELECT COUNT(DISTINCT o.customer_name) AS n FROM orders o
-        WHERE o.created_at >= ? AND o.created_at < ${END}
-          AND EXISTS (SELECT 1 FROM orders p WHERE p.customer_name = o.customer_name AND p.created_at < ?)`, [from, to, from]),
+        WHERE o.created_at >= ? AND o.created_at < ?
+          AND EXISTS (SELECT 1 FROM orders p WHERE p.customer_name = o.customer_name AND p.created_at < ?)`, [from, end, from]),
     query<RowDataPacket>('SELECT COALESCE(SUM(total), 0) AS cost FROM stock_imports WHERE imported_at BETWEEN ? AND ?', [from, to]),
     safe(() => query<RowDataPacket>(
-      `SELECT COUNT(*) AS n, AVG(rating) AS avg FROM feedback WHERE created_at >= ? AND created_at < ${END}`, [from, to]),
+      `SELECT COUNT(*) AS n, AVG(rating) AS avg FROM feedback WHERE created_at >= ? AND created_at < ?`, [from, end]),
       [{ n: 0, avg: null }] as RowDataPacket[]),
     items ? Promise.resolve(items) : itemRows(from, to),
   ]);
@@ -126,9 +130,8 @@ export async function periodTotals(from: string, to: string, book: CostBook, ite
 }
 
 /* ---------- Phân tích món ---------- */
-async function dishStats(from: string, to: string, prevFrom: string, prevTo: string, book: CostBook, cur: ItemRow[]) {
-  const [prev, menu, ratings] = await Promise.all([
-    itemRows(prevFrom, prevTo),
+async function dishStats(from: string, to: string, prev: ItemRow[], book: CostBook, cur: ItemRow[]) {
+  const [menu, ratings] = await Promise.all([
     query<RowDataPacket>('SELECT id, name, price FROM menu_items'),
     safe(() => query<RowDataPacket>(
       `SELECT item_name, AVG(rating) AS avg, COUNT(*) AS n FROM feedback
@@ -204,12 +207,17 @@ export async function analytics(
   MissingTables.hit = false;
   const charts = opts.charts ?? true;
   const prev = opts.prev ?? previousRange(from, to);
+  // Hôm nay chưa hết ngày → kỳ trước cũng chỉ tính tới đúng giờ này của ngày cuối, nếu không sáng nào cũng báo "giảm".
+  // Hai kỳ lệch số ngày (vd. 31/10 so với 30/9) thì ngày cuối không tương ứng nên giữ trọn ngày.
+  const now = nowLocal();
+  const until = to === now.slice(0, 10) && daysBetween(from, to) === daysBetween(prev.from, prev.to) ? now.slice(11) : undefined;
   const book = await costBook();
-  const [curItems, prevItems] = await Promise.all([itemRows(from, to), itemRows(prev.from, prev.to)]);
-  const [current, previous, dish] = await Promise.all([
+  const [curItems, prevItems] = await Promise.all([itemRows(from, to), itemRows(prev.from, prev.to, until)]);
+  const [current, previous, dish, [prevFull]] = await Promise.all([
     periodTotals(from, to, book, curItems),
-    periodTotals(prev.from, prev.to, book, prevItems),
-    dishStats(from, to, prev.from, prev.to, book, curItems),
+    periodTotals(prev.from, prev.to, book, prevItems, until),
+    dishStats(from, to, prevItems, book, curItems),
+    query<RowDataPacket>(`SELECT COALESCE(SUM(total), 0) AS revenue FROM orders WHERE created_at >= ? AND created_at < ?`, [prev.from, endAt(prev.to)]),
   ]);
 
   const range = [from, to];
@@ -255,7 +263,7 @@ export async function analytics(
   })).sort((a, b) => b.used_cost - a.used_cost);
 
   return {
-    current, previous,
+    current, previous, previous_full_revenue: num(prevFull.revenue),
     monthly: charts ? await monthly(to, book) : [],
     weekday: [0, 1, 2, 3, 4, 5, 6].map((d) => ({ day: d, orders: num(wd.get(d)?.orders), revenue: num(wd.get(d)?.revenue) })),
     hours: Array.from({ length: 24 }, (_, h) => ({ hour: h, orders: num(hr.get(h)?.orders), revenue: num(hr.get(h)?.revenue) })),

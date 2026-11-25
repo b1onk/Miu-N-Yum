@@ -1,5 +1,6 @@
 import 'server-only';
 import { query, type RowDataPacket } from './db';
+import { stockRows } from './stock';
 import { todayLocal } from './api';
 import { addDays, costBook, daysBetween, lastDayOfMonth } from './analytics';
 import type { Forecast, ForecastPoint } from './types';
@@ -91,22 +92,20 @@ export async function forecast(): Promise<Forecast> {
   const today = todayLocal();
   const end = addDays(today, -1); // hôm nay chưa hết ngày → không dùng để huấn luyện
   const start = addDays(end, -(HISTORY_DAYS - 1));
-  const [daily, todayRow, items, book, imp30] = await Promise.all([
+  const [daily, todayRow, items, book, stocks] = await Promise.all([
     query<RowDataPacket>(
       `SELECT DATE_FORMAT(created_at, '%Y-%m-%d') AS d, COUNT(*) AS orders, SUM(total) AS revenue
-         FROM orders WHERE created_at >= ? AND created_at < DATE_ADD(?, INTERVAL 1 DAY) GROUP BY d`, [start, end]),
+         FROM orders WHERE status <> 'cancelled' AND created_at >= ? AND created_at < DATE_ADD(?, INTERVAL 1 DAY) GROUP BY d`, [start, end]),
     query<RowDataPacket>(
       `SELECT COUNT(*) AS orders, COALESCE(SUM(total), 0) AS revenue FROM orders
-        WHERE created_at >= ? AND created_at < DATE_ADD(?, INTERVAL 1 DAY)`, [today, today]),
+        WHERE status <> 'cancelled' AND created_at >= ? AND created_at < DATE_ADD(?, INTERVAL 1 DAY)`, [today, today]),
     query<RowDataPacket>(
       `SELECT DATE_FORMAT(o.created_at, '%Y-%m-%d') AS d, oi.menu_item_id, oi.name, SUM(oi.qty) AS qty
-         FROM order_items oi JOIN orders o ON o.id = oi.order_id
+         FROM order_items oi JOIN orders o ON o.id = oi.order_id AND o.status <> 'cancelled'
         WHERE o.created_at >= ? AND o.created_at < DATE_ADD(?, INTERVAL 1 DAY)
         GROUP BY d, oi.menu_item_id, oi.name`, [addDays(end, -27), end]),
     costBook(),
-    query<RowDataPacket>(
-      `SELECT ingredient_id, SUM(quantity) AS qty FROM stock_imports WHERE imported_at BETWEEN ? AND ? GROUP BY ingredient_id`,
-      [addDays(end, -29), today]),
+    stockRows(),
   ]);
 
   // Chuỗi ngày liên tục từ ngày có đơn đầu tiên tới hôm qua (ngày không bán = 0)
@@ -203,15 +202,8 @@ export async function forecast(): Promise<Forecast> {
     };
   }).filter((d) => d.next7 > 0).sort((a, b) => b.next7 - a.next7);
 
-  // Nguyên liệu cần cho 7 ngày tới theo định lượng; tồn ước tính = nhập 30 ngày − dùng 30 ngày (theo định lượng)
-  const imported = new Map(imp30.map((r) => [num(r.ingredient_id), num(r.qty)]));
-  const used30 = new Map<number, number>();
-  const used30Items = await query<RowDataPacket>(
-    `SELECT oi.menu_item_id, SUM(oi.qty) AS qty FROM order_items oi JOIN orders o ON o.id = oi.order_id
-      WHERE o.created_at >= ? AND oi.menu_item_id IS NOT NULL GROUP BY oi.menu_item_id`, [addDays(end, -29)]);
-  for (const r of used30Items) {
-    for (const l of book.recipes.get(num(r.menu_item_id)) ?? []) used30.set(l.ingredient_id, (used30.get(l.ingredient_id) ?? 0) + l.quantity * num(r.qty));
-  }
+  // Nguyên liệu cần cho 7 ngày tới theo định lượng; tồn lấy theo sổ kho (lib/stock.ts)
+  const stockOf = new Map(stocks.map((r) => [r.id, r.stock]));
   const need = new Map<number, { name: string; unit: string; qty: number }>();
   for (const d of dishes) {
     if (!d.menu_item_id) continue;
@@ -223,7 +215,7 @@ export async function forecast(): Promise<Forecast> {
   }
   const rq = (n: number) => Math.round(n * 1000) / 1000;
   const ingredients = [...need.entries()].map(([id, n]) => {
-    const stock = Math.max(0, (imported.get(id) ?? 0) - (used30.get(id) ?? 0));
+    const stock = Math.max(0, stockOf.get(id) ?? 0);
     const unitCost = book.ingredientCost.get(id) ?? 0;
     const buy = Math.max(0, n.qty * 1.1 - stock); // dư 10% phòng hao hụt
     return {

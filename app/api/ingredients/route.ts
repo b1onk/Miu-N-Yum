@@ -1,18 +1,11 @@
 import { NextResponse } from 'next/server';
-import { execute, query, type RowDataPacket } from '@/lib/db';
+import { execute } from '@/lib/db';
+import { stockRows } from '@/lib/stock';
 import { ApiError, readJson, str, withAuth } from '@/lib/api';
 
-// Danh sách nguyên liệu kèm tổng số lượng và tổng tiền đã nhập từ trước tới nay
+// Danh sách nguyên liệu kèm tồn kho, mức báo sắp hết và tổng tiền đã nhập
 export const GET = withAuth(async () => {
-  const rows = await query<RowDataPacket>(
-    `SELECT i.id, i.name, i.unit,
-            COALESCE(SUM(s.quantity), 0) AS total_qty,
-            COALESCE(SUM(s.total), 0) AS total_cost
-       FROM ingredients i
-       LEFT JOIN stock_imports s ON s.ingredient_id = i.id
-      GROUP BY i.id
-      ORDER BY i.name`);
-  return NextResponse.json(rows.map((r) => ({ ...r, total_qty: Number(r.total_qty), total_cost: Number(r.total_cost) })));
+  return NextResponse.json(await stockRows());
 });
 
 export const POST = withAuth(async (req) => {

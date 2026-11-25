@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test lib/parse-order.test.ts",
+    "test": "tsx --test lib/parse-order.test.ts lib/order-status.test.ts",
     "db:init": "tsx scripts/init-db.ts",
     "db:seed": "tsx scripts/seed-demo.ts",
     "user:create": "tsx scripts/create-user.ts",
@@ -19,6 +19,7 @@
     "jose": "6.0.13",
     "mysql2": "3.24.6",
     "next": "16.4.6",
+    "qrcode-generator": "2.0.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "0.0.1"

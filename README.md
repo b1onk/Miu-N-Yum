@@ -35,8 +35,12 @@ MiuNyum là ứng dụng quản lý dành cho quán nhỏ, giúp chủ quán the
 - Tạo đơn từ món trong thực đơn hoặc nhập thành tiền tuỳ chỉnh cho món ngoài thực đơn.
 - Tự động cộng điểm cho khách (tạo khách mới nếu chưa có), tích điểm hàng loạt cho đơn cũ.
 - Xoá đơn có tuỳ chọn trừ lại điểm đã cộng.
+- Trạng thái đơn: Mới → Đang làm → Đang giao → Hoàn thành, hoặc Huỷ (không tính doanh thu, tự trừ lại điểm).
+- Thu tiền: mã VietQR đúng số tiền và mã đơn (`MIU<số đơn>`). Chuyển khoản qua SePay có mã đơn thì tự ghi "Đã trả". Nhập tài khoản ở Cài đặt.
+- Sửa đơn đã lưu, phí ship và giảm giá riêng. Điểm tự tính lại, không tính phí ship.
 
-### 📦 Nhập kho nguyên liệu
+### 📦 Kho nguyên liệu
+- Tồn kho = số kiểm kho gần nhất + nhập − dùng theo định lượng; cảnh báo khi xuống dưới mức đã đặt.
 - Ghi phiếu nhập theo số lượng × đơn giá, hoặc nhập trực tiếp số tiền đã trả.
 - Tổng tiền nhập kho theo khoảng thời gian, theo từng nguyên liệu kèm tỷ trọng chi phí.
 

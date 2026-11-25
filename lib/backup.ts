@@ -2,6 +2,7 @@ import 'server-only';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import type { ResultSetHeader } from 'mysql2';
 import { ApiError, MAX_ID } from './api';
+import { isStatus, orderTotal } from './order-status';
 import { isSize } from './sizes';
 import { query, transaction, type PoolConnection, type RowDataPacket } from './db';
 
@@ -14,7 +15,7 @@ import { query, transaction, type PoolConnection, type RowDataPacket } from './d
  *  - File cũ (bản 1–2 của app HTML, ID dạng UUID): khớp khách / món theo tên để giữ ID đang dùng. */
 
 type Row = Record<string, unknown>;
-const VERSION = 4;
+const VERSION = 5;
 const MAX_ROWS = 20_000;
 const TABLES = ['customers', 'menu', 'orders', 'ingredients', 'imports', 'recipes', 'feedback', 'transfers'] as const;
 
@@ -25,13 +26,13 @@ export async function exportData(conn?: PoolConnection) {
   const menu = await q('SELECT id, name, price, price_small, price_large, created_at FROM menu_items ORDER BY id');
   const orders = await q('SELECT * FROM orders ORDER BY id');
   const items = await q('SELECT order_id, menu_item_id, name, price, qty, size FROM order_items ORDER BY id');
-  const ingredients = await q('SELECT id, name, unit, created_at FROM ingredients ORDER BY id');
+  const ingredients = await q('SELECT id, name, unit, min_qty, counted_qty, counted_at, created_at FROM ingredients ORDER BY id');
   const imports = await q(`SELECT id, ingredient_id, quantity, unit_price, total, supplier, note, imported_at, created_by, created_at
                              FROM stock_imports ORDER BY id`);
   const recipes = await q('SELECT menu_item_id, ingredient_id, quantity FROM recipe_items ORDER BY menu_item_id, ingredient_id');
   const feedback = await q(`SELECT id, order_id, customer_id, customer_name, menu_item_id, item_name, rating, comment, created_by, created_at
                               FROM feedback ORDER BY id`);
-  const transfers = await q(`SELECT provider_id, gateway, account_number, amount, content, reference_code, transferred_at, created_at
+  const transfers = await q(`SELECT provider_id, gateway, account_number, amount, content, reference_code, transferred_at, order_id, created_at
                                FROM bank_transfers ORDER BY id`);
   const byOrder = new Map<number, Row[]>();
   for (const { order_id, ...i } of items) {
@@ -47,7 +48,8 @@ export async function exportData(conn?: PoolConnection) {
     orders: orders.map((o) => ({
       id: o.id, createdAt: o.created_at, createdBy: o.created_by, name: o.customer_name, phone: o.phone, address: o.address,
       items: byOrder.get(o.id) ?? [],
-      itemsTotal: o.items_total, custom: o.custom_amount, customNote: o.custom_note, total: o.total,
+      itemsTotal: o.items_total, custom: o.custom_amount, customNote: o.custom_note, ship: o.ship_fee, discount: o.discount, total: o.total,
+      status: o.status, paidAt: o.paid_at, paidMethod: o.paid_method, paidAmount: o.paid_amount,
       customerId: o.customer_id, pointsAdded: o.points_added,
     })),
     ingredients, imports, recipes, feedback, transfers,
@@ -205,8 +207,11 @@ export async function restoreData(input: unknown, user: { uid: number; username:
       await deleteMissing(conn, 'ingredients', keep);
       // Tên là UNIQUE: đổi tên tạm để file hoán đổi tên giữa 2 nguyên liệu không bị trùng
       await conn.query("UPDATE ingredients SET name = CONCAT('~tmp~', id) WHERE id IN (?)", [list.length ? list.map((i) => id(i.id)) : [0]]);
-      await bulk(conn, 'INSERT INTO ingredients (id, name, unit, created_at)',
-        list.map((i) => [id(i.id), s(i.name, 100), s(i.unit, 20) || 'kg', toDateTime(i.created_at)]), onDup(['name', 'unit', 'created_at']));
+      const counted = list.some((i) => 'counted_at' in i || 'min_qty' in i);
+      const ingCols = ['name', 'unit', 'created_at', ...(counted ? ['min_qty', 'counted_qty', 'counted_at'] : [])];
+      await bulk(conn, `INSERT INTO ingredients (id, ${ingCols.join(', ')})`,
+        list.map((i) => [id(i.id), s(i.name, 100), s(i.unit, 20) || 'kg', toDateTime(i.created_at),
+          ...(counted ? [i.min_qty == null ? null : dec(i.min_qty), i.counted_at ? dec(i.counted_qty) : null, i.counted_at ? toDateTime(i.counted_at) : null] : [])]), onDup(ingCols));
       const ingIds = new Set(list.map((i) => id(i.id)!));
       if (rows.imports) {
         await bulk(conn, `INSERT INTO stock_imports
@@ -235,7 +240,7 @@ export async function restoreData(input: unknown, user: { uid: number; username:
       await deleteMissing(conn, 'orders', used);
       const lines: unknown[][] = [];
       const cols = ['customer_name', 'phone', 'address', 'items_total', 'custom_amount', 'custom_note', 'total',
-        'customer_id', 'points_added', 'created_by', 'created_at'];
+        'customer_id', 'points_added', 'created_by', 'created_at', 'ship_fee', 'discount', 'status', 'paid_at', 'paid_method', 'paid_amount'];
       const prepared = list.map(({ o, rowId }) => {
         const items = (Array.isArray(o.items) ? o.items.slice(0, 200) : []).filter((l) => isRow(l) && s(l.name, 100)) as Row[];
         const clean = items.map((l) => ({
@@ -244,10 +249,17 @@ export async function restoreData(input: unknown, user: { uid: number; username:
         }));
         const itemsTotal = clean.reduce((t, l) => t + l.price * l.qty, 0);
         const custom = n(o.custom);
+        const ship = n(o.ship);
+        const discount = n(o.discount);
+        const total = custom || itemsTotal ? orderTotal(itemsTotal, custom, ship, discount) : n(o.total);
+        // File trước khi có trạng thái: coi như đã giao xong và đã trả tiền
+        const tracked = isStatus(o.status);
         return {
           rowId, clean,
-          values: [s(o.name, 100), s(o.phone, 20), s(o.address, 300), itemsTotal, custom, s(o.customNote, 200), custom || itemsTotal || n(o.total),
-            o.customerId != null ? customerMap.get(String(o.customerId)) ?? null : null, n(o.pointsAdded), author(o.createdBy), toDateTime(o.createdAt)],
+          values: [s(o.name, 100), s(o.phone, 20), s(o.address, 300), itemsTotal, custom, s(o.customNote, 200), total,
+            o.customerId != null ? customerMap.get(String(o.customerId)) ?? null : null, n(o.pointsAdded), author(o.createdBy), toDateTime(o.createdAt),
+            ship, discount, tracked ? o.status : 'done', tracked ? (o.paidAt ? toDateTime(o.paidAt) : null) : toDateTime(o.createdAt),
+            o.paidMethod === 'cash' || o.paidMethod === 'bank' ? o.paidMethod : '', tracked ? n(o.paidAmount) : total],
         };
       });
       const known = prepared.filter((p) => p.rowId !== null);
@@ -279,10 +291,10 @@ export async function restoreData(input: unknown, user: { uid: number; username:
     // Giao dịch ngân hàng chỉ bổ sung, không bao giờ xoá hay sửa
     if (rows.transfers) {
       await bulk(conn, `INSERT INTO bank_transfers
-          (provider_id, gateway, account_number, amount, content, reference_code, transferred_at, created_at)`,
+          (provider_id, gateway, account_number, amount, content, reference_code, transferred_at, order_id, created_at)`,
       rows.transfers.filter((t) => Number.isSafeInteger(toNumber(t.provider_id)) && toNumber(t.provider_id) > 0)
         .map((t) => [toNumber(t.provider_id), s(t.gateway, 50), s(t.account_number, 30), n(t.amount), s(t.content, 500),
-          s(t.reference_code, 100), toDateTime(t.transferred_at), toDateTime(t.created_at)]),
+          s(t.reference_code, 100), toDateTime(t.transferred_at), id(t.order_id), toDateTime(t.created_at)]),
       'ON DUPLICATE KEY UPDATE provider_id = VALUES(provider_id)');
     }
     return { customers: customers.length, menu: menu?.length ?? 0, orders: orders?.length ?? 0, restorePoint: point };

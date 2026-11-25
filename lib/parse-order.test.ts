@@ -13,7 +13,7 @@ const lines = (s: string) => p(s).lines.map((l) => [l.menuId, l.qty, l.size, l.p
 
 test('tin mẫu', () => {
   assert.deepEqual(p('Nguyễn văn A\n1 hộ Gà cá mix đặc biệt\n vừa\nTổng 45k\n0931946921\n432 Trần Cao Văn'), {
-    name: 'Nguyễn văn A', phone: '0931946921', address: '432 Trần Cao Văn', total: 45000, unknown: [], notes: [], warnings: [],
+    name: 'Nguyễn văn A', phone: '0931946921', address: '432 Trần Cao Văn', total: 45000, ship: 0, discount: 0, unknown: [], notes: [], warnings: [],
     lines: [{ menuId: 1, name: 'Gà cá mix đặc biệt', price: 45000, qty: 1, size: 'vua' }],
   });
 });
@@ -63,5 +63,10 @@ test('câu chào và ghi chú', () => {
   const r = p('Shop ơi cho mình đặt 1 gà cá mix vừa\nTên: Hà\nsđt 0987654321\nđc: 10 Lê Duẩn\nGhi chú: giao sau 5h\nCảm ơn shop');
   assert.deepEqual([r.name, r.phone, r.address, r.notes], ['Hà', '0987654321', '10 Lê Duẩn', ['giao sau 5h']]);
   assert.deepEqual(r.lines.map((l) => [l.menuId, l.size]), [[2, 'vua']]);
+});
+test('phí ship, giảm giá', () => {
+  const r = p('Nam\n1 gà cá mix\nShip 15k\nGiảm giá 5.000đ\nTổng 50k\n0905123456\n10 Lê Lợi');
+  assert.deepEqual([r.ship, r.discount, r.total, r.address], [15000, 5000, 50000, '10 Lê Lợi']);
+  assert.equal(p('freeship').ship, 0);
 });
 test('tin rỗng', () => assert.equal(p('').lines.length, 0));

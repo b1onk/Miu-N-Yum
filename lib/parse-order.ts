@@ -10,6 +10,8 @@ export interface ParsedOrder {
   unknown: string[];
   /** Tổng tiền ghi trong tin (0 = không ghi). */
   total: number;
+  /** Phí ship, giảm giá ghi trong tin. */
+  ship: number; discount: number;
   /** Dòng không hiểu (ghi chú của khách). */
   notes: string[];
   warnings: string[];
@@ -151,7 +153,7 @@ const TOTAL = /^(?:tong(?:\s*(?:cong|tien|bill|don|thanh toan|la|het))*|thanh ti
 const CHAT = /^(?:ok|oke|okie|da|vang|cam on|thank|thanks|hi|hello|alo|shop oi|ad oi|chao)\b[^\d]{0,25}$/;
 
 export function parseOrderMessage(message: string, menu: ParseMenuItem[]): ParsedOrder {
-  const out: ParsedOrder = { name: '', phone: '', address: '', lines: [], unknown: [], total: 0, notes: [], warnings: [] };
+  const out: ParsedOrder = { name: '', phone: '', address: '', lines: [], unknown: [], total: 0, ship: 0, discount: 0, notes: [], warnings: [] };
   const addr: string[] = [];
   let sure = false; // đã có địa chỉ chắc chắn (có nhãn, tên phường / quận, số nhà kiểu 12/3…)
   // Số đứng đầu nhưng chưa chắc là địa chỉ hay món lạ ("2 pate tươi" / "2 Trần Phú")
@@ -212,6 +214,10 @@ export function parseOrderMessage(message: string, menu: ParseMenuItem[]): Parse
     const t = f.match(TOTAL);
     const amount = t ? money(f.slice(t[0].length)) : 0;
     if (amount) { out.total = amount; return; }
+    const fee = /^(?:phi\s*)?(?:ship|giao hang|van chuyen)\b/.test(f) ? money(f) : 0;
+    if (fee) { out.ship = fee; return; }
+    const off = /^(?:giam(?: gia)?|khuyen mai|voucher|discount)\b(?!.*%)/.test(f) ? money(f) : 0;
+    if (off) { out.discount = off; return; }
     if (/^(?:phi )?(?:ship|giao hang|free ?ship|mien phi ship)\b/.test(f) || /^(?:da )?(?:ck|chuyen khoan)\b/.test(f)) { out.notes.push(text); return; }
 
     const sizes = sizeOnly(text);

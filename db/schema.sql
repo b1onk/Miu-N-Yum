@@ -39,7 +39,16 @@ CREATE TABLE IF NOT EXISTS orders (
   items_total BIGINT UNSIGNED NOT NULL DEFAULT 0,
   custom_amount BIGINT UNSIGNED NOT NULL DEFAULT 0,
   custom_note VARCHAR(200) NOT NULL DEFAULT '',
+  ship_fee BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  discount BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  -- total = (custom_amount hoặc items_total) + ship_fee − discount
   total BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  -- new · cooking · shipping · done · cancelled
+  status VARCHAR(12) NOT NULL DEFAULT 'new',
+  -- paid_at NULL = chưa trả đủ; paid_method: cash · bank
+  paid_at DATETIME NULL,
+  paid_method VARCHAR(10) NOT NULL DEFAULT '',
+  paid_amount BIGINT UNSIGNED NOT NULL DEFAULT 0,
   customer_id INT UNSIGNED NULL,
   points_added BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_by INT UNSIGNED NULL,
@@ -66,6 +75,10 @@ CREATE TABLE IF NOT EXISTS ingredients (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   name VARCHAR(100) NOT NULL UNIQUE,
   unit VARCHAR(20) NOT NULL DEFAULT 'kg',
+  -- Tồn kho: mức báo sắp hết + lần kiểm kho gần nhất
+  min_qty DECIMAL(14,3) NULL,
+  counted_qty DECIMAL(14,3) NULL,
+  counted_at DATETIME NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -95,6 +108,8 @@ CREATE TABLE IF NOT EXISTS bank_transfers (
   content VARCHAR(500) NOT NULL DEFAULT '',
   reference_code VARCHAR(100) NOT NULL DEFAULT '',
   transferred_at DATETIME NOT NULL,
+  -- Đơn được thanh toán bằng giao dịch này
+  order_id INT UNSIGNED NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_transfers_time (transferred_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -168,4 +183,10 @@ CREATE TABLE IF NOT EXISTS restore_points (
   size INT UNSIGNED NOT NULL,
   data LONGBLOB NOT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Cài đặt của quán (JSON). k = 'bank': tài khoản nhận chuyển khoản.
+CREATE TABLE IF NOT EXISTS settings (
+  k VARCHAR(50) NOT NULL PRIMARY KEY,
+  v TEXT NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

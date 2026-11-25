@@ -388,6 +388,53 @@ table.data tfoot td{border-top-color:var(--line-strong)}
 @keyframes sheet-up{from{translate:0 100%}}
 @media print{.cat,.quick,.hero{display:none!important}}
 
+/* ===== Trạng thái đơn, thu tiền, tồn kho ===== */
+.badge.bad,.badge.st-cancelled{background:var(--red-soft);color:var(--red-text)}
+.badge.st-done{background:var(--hover);color:var(--muted)}
+.order-badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.order-badges:empty{display:none}
+.order-badges .badge,.stock-card .badge{margin:0;flex:none}
+.order-card.cancelled>:not(.card-foot){opacity:.6}
+.order-card.cancelled .money{text-decoration:line-through}
+.order-note{margin-top:6px;padding:6px 10px;border-radius:10px;background:var(--amber-soft);color:var(--text);overflow-wrap:anywhere}
+.card-foot .step-btn{flex:1;max-width:190px}
+.pay{display:flex;flex-direction:column;gap:12px}
+.pay-due{display:flex;align-items:baseline;justify-content:space-between}
+.pay-due b{font-size:28px}
+.urgent{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.urgent-item{display:flex;align-items:center;gap:12px;min-width:0;padding:12px;border-radius:var(--radius);background:var(--surface);border:1px solid var(--line);text-decoration:none;transition:scale .25s var(--spring)}
+.urgent-item:active{scale:.97}
+.urgent-text{min-width:0;display:grid;grid-template-columns:auto 1fr;align-items:baseline;column-gap:8px;line-height:1.25}
+.urgent-text b{font-size:24px}
+.urgent-text>span{font-weight:700}
+.urgent-text small{grid-column:1/-1;color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.urgent-item.none{opacity:.65}
+@media(max-width:760px){
+  .urgent{gap:8px}
+  .urgent-item{flex-direction:column;align-items:flex-start;gap:8px;padding:12px 10px}
+  .urgent-item .todo-icon{width:36px;height:36px;border-radius:12px}
+  .urgent-text{display:block;width:100%}
+  .urgent-text b{display:block;font-size:26px}
+  .urgent-text>span{display:block;font-size:13px}
+  .urgent-text small{display:block;font-size:12px}
+}
+.qr{display:block;width:min(100%,260px);margin:0 auto;border-radius:16px;border:1px solid var(--line)}
+.pay-bank{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px}
+.pay-bank .text-link{min-height:44px}
+.pay .callout{margin:0}
+.pay-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;position:sticky;bottom:0;padding-top:6px;background:var(--surface)}
+.pay-actions .btn{padding:0 8px;font-size:15px}
+.pay-match{border-top:1px solid var(--line);padding-top:10px}
+.pay-done{margin-top:14px}
+.tx-order{margin:4px 0 0}
+.stock-n{font-size:26px;font-weight:700;margin:8px 0 2px}
+.stock-n small{font-size:15px;color:var(--muted)}
+.stock-card.low{background:var(--amber-soft);border-color:transparent}
+.stock-card.out{background:var(--red-soft);border-color:transparent}
+.stock-card.low .badge{background:var(--surface)}
+.stock-card.out .badge{background:var(--surface)}
+.tabs .pill-n{vertical-align:1px}
+
 /* ===== Sắp xếp thao tác =====
    Nút hay dùng trong tầm ngón cái, vùng chạm đủ lớn, thao tác nguy hiểm tách riêng. */
 .todo-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin-bottom:14px}

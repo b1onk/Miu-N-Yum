@@ -1,6 +1,8 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
-import { execute } from '@/lib/db';
+import type { ResultSetHeader } from 'mysql2';
+import { transaction } from '@/lib/db';
+import { matchTransfer } from '@/lib/orders';
 import { ApiError, clientIp, errorResponse, readText } from '@/lib/api';
 
 // SePay gọi vào đây mỗi khi tài khoản ngân hàng có biến động. Không dùng phiên đăng nhập.
@@ -70,12 +72,16 @@ export async function POST(req: Request) {
     const date = text(body.transactionDate, 19);
     const transferredAt = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(date) ? date : null;
     // SePay có thể gửi lại cùng 1 giao dịch (retry) → provider_id UNIQUE + INSERT IGNORE để không trùng
-    await execute(
-      `INSERT IGNORE INTO bank_transfers
-         (provider_id, gateway, account_number, amount, content, reference_code, transferred_at)
-       VALUES (?, ?, ?, ?, ?, ?, COALESCE(?, NOW()))`,
-      [id, text(body.gateway, 50), accountNumber, amount,
-        text(body.content, 500) || text(body.description, 500), text(body.referenceCode, 100), transferredAt]);
+    const content = text(body.content, 500) || text(body.description, 500);
+    await transaction(async (conn) => {
+      const [res] = await conn.query<ResultSetHeader>(
+        `INSERT IGNORE INTO bank_transfers
+           (provider_id, gateway, account_number, amount, content, reference_code, transferred_at)
+         VALUES (?, ?, ?, ?, ?, ?, COALESCE(?, NOW()))`,
+        [id, text(body.gateway, 50), accountNumber, amount, content, text(body.referenceCode, 100), transferredAt]);
+      // Nội dung có mã đơn (MIU123) → tự ghi nhận đơn đã trả
+      if (res.affectedRows) await matchTransfer(conn, res.insertId, content, amount);
+    });
     return NextResponse.json({ success: true }, { status: 201 });
   } catch (err) {
     if (err instanceof ApiError) return NextResponse.json({ success: false, error: err.message }, { status: err.status });

@@ -35,7 +35,7 @@ function InventoryPage() {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [tab, setTab] = useState<'imports' | 'ingredients'>('imports');
+  const [tab, setTab] = useState<'imports' | 'stock'>('stock');
   useOpenParams((p) => { if (p.has('add')) setAdding(true); });
 
   const ingList = ingredients.data ?? [];
@@ -43,6 +43,24 @@ function InventoryPage() {
   const q = Number(qty) || 0;
   const lineTotal = mode === 'unit' ? Math.round(q * (Number(unitPrice) || 0)) : Math.floor(Number(totalInput) || 0);
   const derivedUnitPrice = mode === 'total' && q > 0 ? Math.round(lineTotal / q) : 0;
+
+  const openImport = (id: string) => { setIngId(id); setAdding(true); };
+
+  const countStock = async (i: Ingredient) => {
+    const v = await form({
+      title: `Kiểm kho: ${i.name}`, confirmText: 'Lưu số thực tế',
+      text: 'Nhập số lượng đang có thật. Tồn kho sẽ tính tiếp từ con số này.',
+      fields: [{ name: 'quantity', label: `Còn lại (${i.unit})`, type: 'number', min: 0, step: 'any', required: true, placeholder: `Sổ đang tính: ${numberVi(Math.max(0, i.stock))}` }],
+    });
+    if (!v) return;
+    try {
+      await api(`/api/ingredients/${i.id}/stock`, { method: 'POST', json: v });
+      notify(`Đã kiểm kho ${i.name}.`, 'love');
+      await ingredients.reload();
+    } catch (err) {
+      notify((err as Error).message, 'err');
+    }
+  };
 
   const reloadAll = () => Promise.all([summary.reload(), ingredients.reload()]);
 
@@ -89,6 +107,7 @@ function InventoryPage() {
       fields: [
         { name: 'name', label: 'Tên nguyên liệu', value: i.name, required: true },
         { name: 'unit', label: 'Đơn vị', value: i.unit, required: true },
+        { name: 'min_qty', label: 'Báo sắp hết khi còn từ (để trống nếu không cần)', type: 'number', min: 0, step: 'any', value: i.min_qty ?? '' },
       ],
     });
     if (!v) return;
@@ -112,6 +131,9 @@ function InventoryPage() {
     }
   };
 
+  const RANK = { out: 0, low: 1, ok: 2 };
+  const stockList = [...ingList].sort((a, b) => RANK[a.level] - RANK[b.level]);
+  const lowCount = ingList.filter((i) => i.level !== 'ok').length;
   const s = summary.data;
   const days = Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
 
@@ -119,10 +141,10 @@ function InventoryPage() {
     <>
       <div className="toolbar">
         <div className="tabs" role="tablist">
+          <button role="tab" aria-selected={tab === 'stock'} className={tab === 'stock' ? 'on' : ''} onClick={() => setTab('stock')}>Tồn kho{lowCount > 0 && <span className="pill-n">{lowCount}</span>}</button>
           <button role="tab" aria-selected={tab === 'imports'} className={tab === 'imports' ? 'on' : ''} onClick={() => setTab('imports')}>Phiếu nhập</button>
-          <button role="tab" aria-selected={tab === 'ingredients'} className={tab === 'ingredients' ? 'on' : ''} onClick={() => setTab('ingredients')}>Nguyên liệu ({ingList.length})</button>
         </div>
-        <button className="btn secondary push" onClick={() => setAdding(true)}><Icon name="plus" size={16} strokeWidth={2.6} />Tạo phiếu nhập</button>
+        <button className="btn secondary push" onClick={() => openImport('new')}><Icon name="plus" size={16} strokeWidth={2.6} />Nhập hàng</button>
       </div>
 
       {tab === 'imports' && (
@@ -197,21 +219,33 @@ function InventoryPage() {
         </div>
       )}
 
-      {tab === 'ingredients' && (
-        <div key="ingredients" className="tab-in">
+      {tab === 'stock' && (
+        <div key="stock" className="tab-in">
           {ingredients.error && <div className="error-box">{ingredients.error}</div>}
-          {!ingredients.data ? !ingredients.error && <Empty title="Đang tải…" /> : !ingList.length ? <Empty coat="ca" pose="sit" title="Chưa có nguyên liệu" hint="Tạo khi lưu phiếu nhập đầu tiên." /> : (
+          {!ingredients.data ? !ingredients.error && <Empty title="Đang tải…" /> : !ingList.length ? <Empty coat="ca" pose="sit" title="Chưa có nguyên liệu" hint="Nguyên liệu được tạo khi bạn nhập hàng lần đầu." /> : (
             <div className="cards">
-              {ingList.map((i) => (
-                <article className="card row" key={i.id}>
-                  <div>
-                    <div className="customer-name">{i.name}</div>
-                    <div className="customer-meta">Đã nhập {numberVi(i.total_qty)} {i.unit} · {money(i.total_cost)}</div>
+              {stockList.map((i) => (
+                <article className={'card stock-card ' + i.level} key={i.id}>
+                  <div className="order-top">
+                    <div>
+                      <div className="customer-name">{i.name}</div>
+                      <div className="customer-meta">{i.counted_at ? `Kiểm kho ${dateVi(i.counted_at)}` : 'Chưa kiểm kho, số ước tính'}</div>
+                    </div>
+                    {i.level !== 'ok' && <span className={'badge' + (i.level === 'out' ? ' bad' : '')}>{i.level === 'out' ? 'Hết hàng' : 'Sắp hết'}</span>}
                   </div>
+                  <div className="stock-n">{!i.counted_at && '≈ '}{numberVi(Math.max(0, i.stock))} <small>{i.unit}</small></div>
+                  <div className="customer-meta">
+                    {i.daily_use > 0 ? <>Dùng khoảng {numberVi(Math.round(i.daily_use * 100) / 100)} {i.unit}/ngày{i.days_left !== null && ` · đủ ${i.days_left} ngày`}</> : 'Chưa có món nào dùng trong 14 ngày'}
+                    <br />{i.min_qty !== null ? `Báo khi còn từ ${numberVi(i.min_qty)} ${i.unit} trở xuống` : 'Chưa đặt mức báo sắp hết'}
+                  </div>
+                  <div className="card-foot">
+                  <button type="button" className="btn secondary small" onClick={() => countStock(i)}>Kiểm kho</button>
+                  <button type="button" className="btn ghost small" onClick={() => openImport(String(i.id))}><Icon name="plus" size={14} />Nhập hàng</button>
                   <MoreMenu label={`Thao tác với ${i.name}`} items={[
-                    { label: 'Sửa', icon: 'pencil', owner: true, onClick: () => editIngredient(i) },
+                    { label: 'Sửa, đặt mức báo', icon: 'pencil', owner: true, onClick: () => editIngredient(i) },
                     { label: 'Xoá', icon: 'x', danger: true, owner: true, onClick: () => removeIngredient(i) },
                   ]} />
+                  </div>
                 </article>
               ))}
             </div>

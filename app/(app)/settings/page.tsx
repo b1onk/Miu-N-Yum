@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import { PetCat } from '@/components/cats';
 import { Icon } from '@/components/icons';
 import { FxToggle, ThemeToggle } from '@/components/shell';
-import { api, clearApiCache, dateTimeVi, useApi, useMe, useUi } from '@/components/ui';
+import { BANKS, bankName, type BankInfo } from '@/lib/vietqr';
+import { Modal, api, clearApiCache, dateTimeVi, useApi, useMe, useUi } from '@/components/ui';
 
 interface RestorePoint { id: number; created_by: string; size: number; created_at: string }
 interface AuditRow { id: number; username: string; action: string; detail: string; ip: string; created_at: string }
@@ -40,6 +41,55 @@ function AuditLog() {
       </div>
       {rows.length >= 50 && !end && <button className="btn ghost" type="button" onClick={loadMore}>Xem thêm</button>}
     </details>
+  );
+}
+
+/** Tài khoản nhận tiền, dùng để tạo mã QR cho từng đơn. */
+function BankPanel() {
+  const { notify } = useUi();
+  const bank = useApi<{ bank: BankInfo | null }>('/api/settings/bank');
+  const [v, setV] = useState<BankInfo | null>(null);
+  const [busy, setBusy] = useState(false);
+  const b = bank.data?.bank;
+  const save = async (e: React.FormEvent, close: () => void) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await api('/api/settings/bank', { method: 'PUT', json: v });
+      notify('Đã lưu tài khoản nhận tiền.', 'love');
+      close();
+      await bank.reload();
+    } catch (err) {
+      notify((err as Error).message, 'err');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="panel">
+      <h2>Nhận chuyển khoản</h2>
+      {bank.error && <div className="error-box">{bank.error}</div>}
+      <div className="set-row">
+        <div><b>{b ? `${bankName(b.bin)} · ${b.account}` : 'Chưa có tài khoản'}</b><small>{b ? b.holder : 'Nhập để mỗi đơn có mã QR đúng số tiền'}</small></div>
+        <button type="button" className="btn secondary" disabled={!bank.data} onClick={() => setV(b ?? { bin: '', account: '', holder: '' })}><Icon name="bank" size={16} />{b ? 'Sửa' : 'Nhập tài khoản'}</button>
+      </div>
+      {v && (
+        <Modal title="Tài khoản nhận tiền" sub="Nên là tài khoản đã liên kết SePay, để đơn tự chuyển sang Đã trả." wide={false} onClose={() => setV(null)}>{(close) => (
+          <form className="sheet-form" onSubmit={(e) => save(e, close)}>
+            <div className="field"><label htmlFor="bankBin">Ngân hàng</label>
+              <select id="bankBin" required value={v.bin} onChange={(e) => setV({ ...v, bin: e.target.value })}>
+                <option value="">Chọn ngân hàng…</option>
+                {BANKS.map(([bin, name]) => <option key={bin} value={bin}>{name}</option>)}
+              </select></div>
+            <div className="field"><label htmlFor="bankAcc">Số tài khoản</label>
+              <input id="bankAcc" required maxLength={19} autoComplete="off" value={v.account} onChange={(e) => setV({ ...v, account: e.target.value })} /></div>
+            <div className="field"><label htmlFor="bankHolder">Tên chủ tài khoản</label>
+              <input id="bankHolder" maxLength={60} autoComplete="off" placeholder="Hiện dưới mã QR" value={v.holder} onChange={(e) => setV({ ...v, holder: e.target.value })} /></div>
+            <button className="btn primary full" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu tài khoản'}</button>
+          </form>
+        )}</Modal>
+      )}
+    </section>
   );
 }
 
@@ -110,6 +160,7 @@ export default function SettingsPage() {
           <button className="btn secondary" onClick={changePassword}><Icon name="key" size={16} />Đổi mật khẩu</button>
         </div>
       </section>
+      {isOwner && <BankPanel />}
       <section className="panel">
         <h2>Giao diện</h2>
         <div className="set-row"><div><b>Màu nền</b><small>Áp dụng cho máy này</small></div><ThemeToggle /></div>

@@ -85,7 +85,7 @@ async function itemRows(from: string, to: string, until?: string): Promise<ItemR
     `SELECT oi.menu_item_id, oi.name, SUM(oi.qty) AS qty,
             SUM(CASE WHEN o.custom_amount = 0 THEN oi.price * oi.qty ELSE 0 END) AS revenue,
             COUNT(DISTINCT o.id) AS orders, COUNT(DISTINCT o.customer_name) AS customers
-       FROM order_items oi JOIN orders o ON o.id = oi.order_id
+       FROM order_items oi JOIN orders o ON o.id = oi.order_id AND o.status <> 'cancelled'
       WHERE o.created_at >= ? AND o.created_at < ?
       GROUP BY oi.menu_item_id, oi.name`, [from, endAt(to, until)]);
   return rows.map((r) => ({
@@ -102,11 +102,11 @@ export async function periodTotals(from: string, to: string, book: CostBook, ite
   const [[o], [ret], [imp], [fb], rows] = await Promise.all([
     query<RowDataPacket>(
       `SELECT COUNT(*) AS orders, COALESCE(SUM(total), 0) AS revenue, COUNT(DISTINCT customer_name) AS customers
-         FROM orders WHERE created_at >= ? AND created_at < ?`, [from, end]),
+         FROM orders WHERE status <> 'cancelled' AND created_at >= ? AND created_at < ?`, [from, end]),
     query<RowDataPacket>(
       `SELECT COUNT(DISTINCT o.customer_name) AS n FROM orders o
-        WHERE o.created_at >= ? AND o.created_at < ?
-          AND EXISTS (SELECT 1 FROM orders p WHERE p.customer_name = o.customer_name AND p.created_at < ?)`, [from, end, from]),
+        WHERE o.status <> 'cancelled' AND o.created_at >= ? AND o.created_at < ?
+          AND EXISTS (SELECT 1 FROM orders p WHERE p.status <> 'cancelled' AND p.customer_name = o.customer_name AND p.created_at < ?)`, [from, end, from]),
     query<RowDataPacket>('SELECT COALESCE(SUM(total), 0) AS cost FROM stock_imports WHERE imported_at BETWEEN ? AND ?', [from, to]),
     safe(() => query<RowDataPacket>(
       `SELECT COUNT(*) AS n, AVG(rating) AS avg FROM feedback WHERE created_at >= ? AND created_at < ?`, [from, end]),
@@ -217,17 +217,17 @@ export async function analytics(
     periodTotals(from, to, book, curItems),
     periodTotals(prev.from, prev.to, book, prevItems, until),
     dishStats(from, to, prevItems, book, curItems),
-    query<RowDataPacket>(`SELECT COALESCE(SUM(total), 0) AS revenue FROM orders WHERE created_at >= ? AND created_at < ?`, [prev.from, endAt(prev.to)]),
+    query<RowDataPacket>(`SELECT COALESCE(SUM(total), 0) AS revenue FROM orders WHERE status <> 'cancelled' AND created_at >= ? AND created_at < ?`, [prev.from, endAt(prev.to)]),
   ]);
 
   const range = [from, to];
   const [weekdayRows, hourRows, fbDist, fbRecent, imports] = await Promise.all([
     query<RowDataPacket>(
       `SELECT DAYOFWEEK(created_at) - 1 AS d, COUNT(*) AS orders, SUM(total) AS revenue
-         FROM orders WHERE created_at >= ? AND created_at < ${END} GROUP BY d`, range),
+         FROM orders WHERE status <> 'cancelled' AND created_at >= ? AND created_at < ${END} GROUP BY d`, range),
     query<RowDataPacket>(
       `SELECT HOUR(created_at) AS h, COUNT(*) AS orders, SUM(total) AS revenue
-         FROM orders WHERE created_at >= ? AND created_at < ${END} GROUP BY h`, range),
+         FROM orders WHERE status <> 'cancelled' AND created_at >= ? AND created_at < ${END} GROUP BY h`, range),
     safe(() => query<RowDataPacket>(
       `SELECT rating, COUNT(*) AS n FROM feedback WHERE created_at >= ? AND created_at < ${END} GROUP BY rating`, range),
       [] as RowDataPacket[]),
@@ -287,13 +287,13 @@ async function monthly(to: string, book: CostBook) {
   const [orders, imports, items] = await Promise.all([
     query<RowDataPacket>(
       `SELECT DATE_FORMAT(created_at, '%Y-%m') AS mo, COUNT(*) AS orders, SUM(total) AS revenue
-         FROM orders WHERE created_at >= ? AND created_at < ${END} GROUP BY mo`, [from, to]),
+         FROM orders WHERE status <> 'cancelled' AND created_at >= ? AND created_at < ${END} GROUP BY mo`, [from, to]),
     query<RowDataPacket>(
       `SELECT DATE_FORMAT(imported_at, '%Y-%m') AS mo, SUM(total) AS cost
          FROM stock_imports WHERE imported_at BETWEEN ? AND ? GROUP BY mo`, [from, to]),
     query<RowDataPacket>(
       `SELECT DATE_FORMAT(o.created_at, '%Y-%m') AS mo, oi.menu_item_id, SUM(oi.qty) AS qty
-         FROM order_items oi JOIN orders o ON o.id = oi.order_id
+         FROM order_items oi JOIN orders o ON o.id = oi.order_id AND o.status <> 'cancelled'
         WHERE o.created_at >= ? AND o.created_at < ${END} AND oi.menu_item_id IS NOT NULL
         GROUP BY mo, oi.menu_item_id`, [from, to]),
   ]);

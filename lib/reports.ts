@@ -55,7 +55,7 @@ export async function revenueReport(from: string, to: string): Promise<RevenueRe
     `SELECT DATE_FORMAT(created_at, '%Y-%m-%d') AS d, COUNT(*) AS orders, SUM(total) AS revenue,
             SUM(CASE WHEN custom_amount > 0 THEN total ELSE 0 END) AS custom_revenue
        FROM orders
-      WHERE created_at >= ? AND created_at < DATE_ADD(?, INTERVAL 1 DAY)
+      WHERE status <> 'cancelled' AND created_at >= ? AND created_at < DATE_ADD(?, INTERVAL 1 DAY)
       GROUP BY d`, range);
   const importDays = await query<RowDataPacket>(
     `SELECT DATE_FORMAT(imported_at, '%Y-%m-%d') AS d, SUM(total) AS cost
@@ -64,7 +64,7 @@ export async function revenueReport(from: string, to: string): Promise<RevenueRe
   const top = await query<RowDataPacket>(
     `SELECT oi.name, SUM(oi.qty) AS qty,
             SUM(CASE WHEN o.custom_amount = 0 THEN oi.price * oi.qty ELSE 0 END) AS revenue
-       FROM order_items oi JOIN orders o ON o.id = oi.order_id
+       FROM order_items oi JOIN orders o ON o.id = oi.order_id AND o.status <> 'cancelled'
       WHERE o.created_at >= ? AND o.created_at < DATE_ADD(?, INTERVAL 1 DAY)
       GROUP BY oi.name ORDER BY qty DESC, revenue DESC LIMIT 20`, range);
 

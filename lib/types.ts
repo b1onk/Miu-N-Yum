@@ -1,18 +1,22 @@
 // Kiểu dữ liệu dùng chung giữa API và giao diện
+import type { OrderStatus } from './order-status';
 import type { Size } from './sizes';
 
 export const THRESHOLD = 500_000; // 500.000đ = 1 lượt đổi quà
 
 export interface Customer { id: number; name: string; balance: number; pending: number; created_at: string; avg_rating?: number | null; feedback_count?: number }
 export interface MenuItem { id: number; name: string; price: number; price_small?: number | null; price_large?: number | null; avg_rating?: number | null; feedback_count?: number; unit_cost?: number; recipe_count?: number }
-export interface OrderItem { name: string; price: number; qty: number; size?: Size; menu_item_id?: number | null }
+export interface OrderItem { id: number; name: string; price: number; qty: number; size?: Size; menu_item_id?: number | null }
 export interface Order {
   id: number; customer_name: string; phone: string; address: string;
-  items_total: number; custom_amount: number; custom_note: string; total: number;
+  items_total: number; custom_amount: number; custom_note: string; ship_fee: number; discount: number; total: number;
+  status: OrderStatus; paid_at: string | null; paid_method: '' | 'cash' | 'bank'; paid_amount: number;
   customer_id: number | null; points_added: number; created_at: string; items: OrderItem[];
   feedback?: { menu_item_id: number | null; item_name: string; rating: number; comment: string }[];
 }
-export interface Ingredient { id: number; name: string; unit: string; total_qty: number; total_cost: number }
+export interface Ingredient { id: number; name: string; unit: string; total_qty: number; total_cost: number;
+  min_qty: number | null; counted_at: string | null; stock: number; daily_use: number; days_left: number | null; level: 'ok' | 'low' | 'out';
+}
 export interface StockImport {
   id: number; ingredient_id: number; ingredient_name: string; unit: string;
   quantity: number; unit_price: number; total: number; supplier: string; note: string; imported_at: string;

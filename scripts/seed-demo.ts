@@ -196,6 +196,8 @@ async function main() {
     for (const [t, cols, rows] of tables) {
       for (let i = 0; i < rows.length; i += 500) await conn.query(`INSERT INTO ${t} (${cols}) VALUES ?`, [rows.slice(i, i + 500)]);
     }
+    // Đơn mẫu đều là đơn cũ: đã xong, đã trả tiền (bảng orders trống trước khi nạp)
+    await conn.query("UPDATE orders SET status = 'done', paid_at = created_at, paid_amount = total");
     await conn.commit();
     console.log(`✔ Đã nạp dữ liệu mẫu vào ${database}:`);
     report();

@@ -1,80 +1,69 @@
 import { NextResponse } from 'next/server';
 import type { ResultSetHeader } from 'mysql2';
 import { query, transaction, type RowDataPacket } from '@/lib/db';
-import { ApiError, int, readJson, str, withAuth } from '@/lib/api';
-import { earnPoints } from '@/lib/orders';
+import { readJson, withAuth } from '@/lib/api';
+import { earnPoints, insertLines, readOrder } from '@/lib/orders';
 import { safe } from '@/lib/analytics';
-import { isSize, sizePrice, type Size, type SizedPrice } from '@/lib/sizes';
 
+const ACTIVE = "status IN ('new', 'cooking', 'shipping')";
+const UNPAID = "paid_at IS NULL AND status <> 'cancelled' AND total > 0";
+const EARN = "points_added = 0 AND total > ship_fee AND status <> 'cancelled'";
+const VIEWS: Record<string, string> = {
+  active: ACTIVE, unpaid: UNPAID, pending: EARN,
+  feedback: 'EXISTS (SELECT 1 FROM feedback f WHERE f.order_id = orders.id)',
+};
+
+// ?view=active|unpaid|pending|feedback (mặc định: tất cả) &q= tên, SĐT hoặc mã đơn
 export const GET = withAuth(async (req) => {
   const url = new URL(req.url);
   const q = (url.searchParams.get('q') || '').trim();
+  const view = url.searchParams.get('view') || '';
   const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 200));
-  const where = q ? 'WHERE customer_name LIKE ? OR phone LIKE ?' : '';
-  const params = q ? [`%${q}%`, `%${q}%`] : [];
+  const where: string[] = [];
+  const params: unknown[] = [];
+  if (Object.hasOwn(VIEWS, view)) where.push(VIEWS[view]);
+  if (q) {
+    const code = /^(?:miu)?(\d{1,9})$/i.exec(q);
+    where.push(`(customer_name LIKE ? OR phone LIKE ?${code ? ' OR id = ?' : ''})`);
+    params.push(`%${q}%`, `%${q}%`, ...(code ? [Number(code[1])] : []));
+  }
   const orders = await query<RowDataPacket>(
-    `SELECT * FROM orders ${where} ORDER BY created_at DESC, id DESC LIMIT ${limit}`, params);
+    `SELECT * FROM orders ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ${view === 'active' ? 'created_at, id' : 'created_at DESC, id DESC'} LIMIT ${limit}`, params);
   const ids = orders.map((o) => o.id);
   const items = ids.length
     ? await query<RowDataPacket>(
-        'SELECT order_id, menu_item_id, name, price, qty, size FROM order_items WHERE order_id IN (?) ORDER BY id', [ids])
+        'SELECT id, order_id, menu_item_id, name, price, qty, size FROM order_items WHERE order_id IN (?) ORDER BY id', [ids])
     : [];
   const feedback = ids.length
     ? await safe(() => query<RowDataPacket>(
         'SELECT order_id, menu_item_id, item_name, rating, comment FROM feedback WHERE order_id IN (?) ORDER BY id', [ids]),
       [] as RowDataPacket[])
     : [];
-  const [pending] = await query<RowDataPacket>(
-    'SELECT COUNT(*) AS count, COALESCE(SUM(total), 0) AS total FROM orders WHERE points_added = 0 AND total > 0');
+  const [c] = await query<RowDataPacket>(
+    `SELECT SUM(${ACTIVE}) AS active, SUM(${UNPAID}) AS unpaid,
+            SUM(CASE WHEN ${UNPAID} THEN total - LEAST(total, paid_amount) ELSE 0 END) AS unpaid_total,
+            SUM(${EARN}) AS earn, SUM(CASE WHEN ${EARN} THEN total - ship_fee ELSE 0 END) AS earn_total FROM orders`);
+  const itemsOf = Map.groupBy(items, (i) => i.order_id);
+  const fbOf = Map.groupBy(feedback, (f) => f.order_id);
   return NextResponse.json({
-    orders: orders.map((o) => ({
-      ...o,
-      items: items.filter((i) => i.order_id === o.id),
-      feedback: feedback.filter((f) => f.order_id === o.id),
-    })),
-    pending: { count: Number(pending.count), total: Number(pending.total) },
+    orders: orders.map((o) => ({ ...o, items: itemsOf.get(o.id) ?? [], feedback: fbOf.get(o.id) ?? [] })),
+    pending: { count: Number(c.earn), total: Number(c.earn_total) },
+    counts: { active: Number(c.active), unpaid: Number(c.unpaid), unpaid_total: Number(c.unpaid_total) },
   });
 });
 
 export const POST = withAuth(async (req, { user, audit }) => {
   const body = await readJson(req);
-  const name = str(body.name, 'Tên khách', { required: true });
-  const phone = str(body.phone, 'Số điện thoại', { max: 20 });
-  const address = str(body.address, 'Địa chỉ', { max: 300 });
-  const customNote = str(body.customNote, 'Ghi chú', { max: 200 });
-  const custom = int(body.custom, 'Tiền custom');
-  const rawLines = Array.isArray(body.items) ? (body.items as { menuId?: unknown; qty?: unknown; size?: unknown }[]) : [];
-  if (rawLines.length > 100) throw new ApiError(400, 'Đơn có quá nhiều món.');
-
   return transaction(async (conn) => {
-    // Giá lấy từ thực đơn trong DB, không tin giá do trình duyệt gửi lên
-    const lines: { menuId: number; name: string; price: number; qty: number; size: Size }[] = [];
-    for (const l of rawLines) {
-      const menuId = int(l?.menuId, 'Món', { min: 1 });
-      const qty = int(l?.qty, 'Số lượng', { min: 1, max: 10000 });
-      const size = l?.size ?? '';
-      if (!isSize(size)) throw new ApiError(400, 'Size không hợp lệ.');
-      const [[m]] = await conn.query<RowDataPacket[]>('SELECT id, name, price, price_small, price_large FROM menu_items WHERE id = ?', [menuId]);
-      if (!m) throw new ApiError(400, 'Có món không còn trong thực đơn.');
-      const existing = lines.find((x) => x.menuId === menuId && x.size === size);
-      if (existing) existing.qty += qty;
-      else lines.push({ menuId, name: m.name, price: sizePrice(m as unknown as SizedPrice, size), qty, size });
-    }
-    if (!lines.length && !custom) throw new ApiError(400, 'Hãy chọn món hoặc nhập thành tiền custom.');
-
-    const itemsTotal = lines.reduce((s, l) => s + l.price * l.qty, 0);
-    const total = custom || itemsTotal;
+    const o = await readOrder(conn, body);
     const [res] = await conn.query<ResultSetHeader>(
-      `INSERT INTO orders (customer_name, phone, address, items_total, custom_amount, custom_note, total, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [name, phone, address, itemsTotal, custom, customNote, total, user.uid]);
+      `INSERT INTO orders (customer_name, phone, address, items_total, custom_amount, custom_note, ship_fee, discount, total, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [o.name, o.phone, o.address, o.itemsTotal, o.custom, o.customNote, o.ship, o.discount, o.total, user.uid]);
     const orderId = res.insertId;
-    if (lines.length) {
-      await conn.query('INSERT INTO order_items (order_id, menu_item_id, name, price, qty, size) VALUES ?',
-        [lines.map((l) => [orderId, l.menuId, l.name, l.price, l.qty, l.size])]);
-    }
-    const earned = body.earn !== false && total > 0 ? await earnPoints(conn, orderId) : null;
-    audit({ id: orderId, name, total, custom });
-    return NextResponse.json({ id: orderId, total, earned }, { status: 201 });
+    await insertLines(conn, orderId, o.lines);
+    const earned = body.earn !== false ? await earnPoints(conn, orderId) : null;
+    audit({ id: orderId, name: o.name, total: o.total, custom: o.custom, ship: o.ship, discount: o.discount });
+    return NextResponse.json({ id: orderId, total: o.total, earned }, { status: 201 });
   });
 });

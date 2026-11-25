@@ -12,11 +12,11 @@ import { Modal, monthStartIso, prefetchApi, todayIso, useMe } from './ui';
 const range = () => `from=${monthStartIso()}&to=${todayIso()}`;
 interface Tab { href: string; label: string; short: string; icon: IconName; group: string; data: () => string[] }
 const TABS: Tab[] = [
-  { href: '/', label: 'Tổng quan', short: 'Tổng quan', icon: 'home', group: '', data: () => [`/api/reports/revenue?from=${todayIso()}&to=${todayIso()}`, '/api/orders', '/api/customers', '/api/menu'] },
-  { href: '/orders', label: 'Đơn hàng', short: 'Đơn hàng', icon: 'receipt', group: 'Bán hàng', data: () => ['/api/orders'] },
+  { href: '/', label: 'Tổng quan', short: 'Tổng quan', icon: 'home', group: '', data: () => [`/api/reports/revenue?from=${todayIso()}&to=${todayIso()}`, '/api/orders', '/api/customers', '/api/menu', '/api/ingredients'] },
+  { href: '/orders', label: 'Đơn hàng', short: 'Đơn hàng', icon: 'receipt', group: 'Bán hàng', data: () => ['/api/orders?view=active'] },
   { href: '/customers', label: 'Khách hàng', short: 'Khách', icon: 'users', group: 'Bán hàng', data: () => ['/api/customers'] },
   { href: '/menu', label: 'Thực đơn', short: 'Thực đơn', icon: 'menu', group: 'Bếp & kho', data: () => ['/api/menu'] },
-  { href: '/inventory', label: 'Nhập kho', short: 'Nhập kho', icon: 'box', group: 'Bếp & kho', data: () => [`/api/imports?${range()}`, '/api/ingredients'] },
+  { href: '/inventory', label: 'Kho', short: 'Kho', icon: 'box', group: 'Bếp & kho', data: () => ['/api/ingredients'] },
   { href: '/reports', label: 'Báo cáo', short: 'Báo cáo', icon: 'chart', group: 'Phân tích', data: () => [`/api/reports/revenue?${range()}`, `/api/reports/analytics?${range()}`] },
   { href: '/advisor', label: 'Cố vấn', short: 'Cố vấn', icon: 'compass', group: 'Phân tích', data: () => ['/api/reports/advice'] },
 ];
@@ -85,11 +85,12 @@ export function BottomNav() {
 
 export function PageTitle() {
   const path = usePathname();
-  if (path === '/orders/new') {
+  if (path === '/orders/new' || path.endsWith('/edit')) {
+    const title = path === '/orders/new' ? 'Tạo đơn' : 'Sửa đơn';
     return (
       <div className="title-row">
         <Link href="/orders" className="icon-btn" aria-label="Về danh sách đơn"><Icon name="back" /></Link>
-        <h1 key="new" className="page-title">Tạo đơn</h1>
+        <h1 key={title} className="page-title">{title}</h1>
       </div>
     );
   }
@@ -99,7 +100,8 @@ export function PageTitle() {
 
 /** Nút tạo đơn trên thanh đầu trang (máy tính). */
 export function NewOrderButton() {
-  if (usePathname() === '/orders/new') return null;
+  const path = usePathname();
+  if (path === '/orders/new' || path.endsWith('/edit')) return null;
   return <Link href="/orders/new" className="btn primary desktop-only"><Icon name="plus" size={17} strokeWidth={2.6} />Tạo đơn</Link>;
 }
 

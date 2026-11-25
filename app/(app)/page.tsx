@@ -1,7 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import type { Customer, MenuItem, Order, RevenueReport } from '@/lib/types';
+import type { Customer, Ingredient, MenuItem, Order, RevenueReport } from '@/lib/types';
+import { STATUS_LABEL } from '@/lib/order-status';
+import { withSize } from '@/lib/sizes';
 import { CountUp, PetCat } from '@/components/cats';
 import { BarList } from '@/components/charts';
 import { Icon, type IconName } from '@/components/icons';
@@ -15,7 +17,7 @@ export default function HomeGate() {
 // Tạo đơn đã có nút riêng trên mọi trang nên không lặp lại ở đây
 const QUICK: { href: string; label: string; icon: IconName; tone: string }[] = [
   { href: '/customers?add=1', label: 'Thêm khách', icon: 'users', tone: 'peach' },
-  { href: '/inventory?add=1', label: 'Nhập kho', icon: 'box', tone: 'sky' },
+  { href: '/inventory?add=1', label: 'Nhập hàng', icon: 'box', tone: 'sky' },
   { href: '/menu', label: 'Thực đơn', icon: 'menu', tone: 'green' },
   { href: '/reports', label: 'Báo cáo', icon: 'chart', tone: 'pink' },
 ];
@@ -29,17 +31,28 @@ function Home() {
   const today = todayIso();
   const me = useApi<{ username: string; name: string }>('/api/auth/me');
   const rev = useApi<RevenueReport>(`/api/reports/revenue?from=${today}&to=${today}`);
-  const orders = useApi<{ orders: Order[]; pending: { count: number; total: number } }>('/api/orders');
+  const orders = useApi<{ orders: Order[]; pending: { count: number; total: number }; counts: { active: number; unpaid: number; unpaid_total: number } }>('/api/orders');
   const customers = useApi<Customer[]>('/api/customers');
   const menu = useApi<MenuItem[]>('/api/menu');
+  const stock = useApi<Ingredient[]>('/api/ingredients');
 
   const name = me.data ? me.data.name || me.data.username : '';
   const ready = (customers.data ?? []).filter((c) => c.pending > 0).length;
   const noRecipe = (menu.data ?? []).filter((m) => !m.recipe_count).length;
   const pending = orders.data?.pending.count ?? 0;
-  const error = rev.error || orders.error || customers.error || menu.error;
+  const error = rev.error || orders.error || customers.error || menu.error || stock.error;
   const r = rev.data;
 
+  const counts = orders.data?.counts;
+  const low = (stock.data ?? []).filter((i) => i.level !== 'ok');
+
+  // Việc gấp: luôn ở cùng một chỗ, kể cả khi bằng 0, để quen tay
+  const urgent = [
+    { n: counts?.active, href: '/orders', icon: 'receipt' as const, tone: 'peach', label: 'Đơn cần làm', hint: '' },
+    { n: counts?.unpaid, href: '/orders?filter=unpaid', icon: 'bank' as const, tone: 'pink', label: 'Đơn chưa trả', hint: counts?.unpaid_total ? money(counts.unpaid_total) : '' },
+    { n: stock.data ? low.length : undefined, href: '/inventory', icon: 'box' as const, tone: 'sky', label: 'Nguyên liệu sắp hết', hint: low.slice(0, 2).map((i) => i.name).join(', ') },
+  ];
+  // Việc sổ sách, làm lúc rảnh
   const todo = [
     { n: ready, href: '/customers?filter=ready', icon: 'gift' as const, tone: 'peach', title: `${ready} khách chờ đổi quà`, hint: 'Xác nhận khi đã trao quà' },
     { n: pending, href: '/orders?filter=pending', icon: 'star' as const, tone: 'green', title: `${pending} đơn chưa tích điểm`, hint: `Tổng ${money(orders.data?.pending.total)}` },
@@ -62,6 +75,15 @@ function Home() {
       </section>
 
       {error && <div className="error-box">{error}</div>}
+
+      <nav className="urgent" aria-label="Việc cần làm ngay">
+        {urgent.map((x) => (
+          <Link key={x.href} href={x.href} className={'urgent-item' + (x.n ? '' : ' none')}>
+            <span className={'todo-icon ' + x.tone}><Icon name={x.icon} size={20} /></span>
+            <span className="urgent-text"><b>{x.n ?? '…'}</b><span>{x.label}</span>{x.hint && <small>{x.hint}</small>}</span>
+          </Link>
+        ))}
+      </nav>
 
       <section className="stats">
         <div className="stat"><div className="stat-label">Doanh thu hôm nay</div><div className="stat-value">{r ? <CountUp value={r.revenue} format={money} /> : '…'}</div></div>
@@ -91,9 +113,9 @@ function Home() {
             <Empty title="Chưa có đơn nào" hint="Tạo đơn đầu tiên để boss có pate." coat="ca" pose="sit"><Link className="btn primary" href="/orders/new">Tạo đơn</Link></Empty>
           ) : (
             <ul className="mini-list">
-              {orders.data.orders.slice(0, 6).map((o) => (
+              {orders.data.orders.filter((o) => o.status !== 'cancelled').slice(0, 6).map((o) => (
                 <li key={o.id}>
-                  <div><b>{o.customer_name}</b><small>{dateTimeVi(o.created_at)} · {o.items.map((i) => `${i.name} × ${i.qty}`).join(', ') || o.custom_note || 'Món ngoài thực đơn'}</small></div>
+                  <div><b>{o.customer_name}</b><small>{dateTimeVi(o.created_at)} · {STATUS_LABEL[o.status]} · {o.items.map((i) => `${withSize(i.name, i.size)} × ${i.qty}`).join(', ') || o.custom_note || 'Món ngoài thực đơn'}</small></div>
                   <span className="money">{money(o.total)}</span>
                 </li>
               ))}

@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Cat } from './cats';
+import { orderCode } from '@/lib/order-status';
 import { Icon } from './icons';
 import { api, dateTimeVi, money } from './ui';
 
@@ -15,6 +16,7 @@ export interface Transfer {
   content: string;
   reference_code: string;
   transferred_at: string;
+  order_id: number | null;
 }
 
 const POLL_MS = 8_000;
@@ -27,6 +29,8 @@ interface Ctx {
   markSeen: () => void;
 }
 const TransferCtx = createContext<Ctx>({ list: [], unread: 0, markSeen: () => {} });
+
+export const useTransfers = () => useContext(TransferCtx).list;
 
 const readSeen = () => {
   try { return Number(localStorage.getItem(SEEN_KEY)) || 0; } catch { return 0; }
@@ -162,6 +166,7 @@ export function TransferProvider({ children }: { children: ReactNode }) {
                 <div className="tx-popup-title">Nhận chuyển khoản</div>
                 <div className="tx-popup-amount">+{money(t.amount)}</div>
                 {t.content && <div className="tx-popup-content">{t.content}</div>}
+                {t.order_id && <div className="badge ok tx-order">Đã ghi vào đơn {orderCode(t.order_id)}</div>}
                 <div className="tx-popup-meta">{t.gateway} · {dateTimeVi(t.transferred_at)}</div>
               </div>
               <button className="icon-btn" onClick={() => dismiss(t.id)} aria-label="Đóng"><Icon name="x" size={16} /></button>
@@ -228,6 +233,7 @@ export function TransferBell({ variant }: { variant: 'side' | 'compact' }) {
                     <span className="hint">{dateTimeVi(t.transferred_at)}</span>
                   </div>
                   {t.content && <div className="tx-content">{t.content}</div>}
+                  {t.order_id && <span className="badge ok tx-order">Đơn {orderCode(t.order_id)}</span>}
                 </li>
               ))}
             </ul>

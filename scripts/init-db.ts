@@ -36,6 +36,17 @@ async function main() {
     ['menu_items', 'price_small', 'ALTER TABLE menu_items ADD COLUMN price_small BIGINT UNSIGNED NULL AFTER price'],
     ['menu_items', 'price_large', 'ALTER TABLE menu_items ADD COLUMN price_large BIGINT UNSIGNED NULL AFTER price_small'],
     ['order_items', 'size', "ALTER TABLE order_items ADD COLUMN size VARCHAR(10) NOT NULL DEFAULT '' AFTER qty"],
+    ['orders', 'ship_fee', 'ALTER TABLE orders ADD COLUMN ship_fee BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER custom_note'],
+    ['orders', 'discount', 'ALTER TABLE orders ADD COLUMN discount BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER ship_fee'],
+    // Đơn có từ trước: coi như đã giao xong và đã trả tiền
+    ['orders', 'status', "ALTER TABLE orders ADD COLUMN status VARCHAR(12) NOT NULL DEFAULT 'new' AFTER total", "UPDATE orders SET status = 'done'"],
+    ['orders', 'paid_method', "ALTER TABLE orders ADD COLUMN paid_method VARCHAR(10) NOT NULL DEFAULT '' AFTER status"],
+    ['orders', 'paid_amount', 'ALTER TABLE orders ADD COLUMN paid_amount BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER paid_method', 'UPDATE orders SET paid_amount = total'],
+    ['orders', 'paid_at', 'ALTER TABLE orders ADD COLUMN paid_at DATETIME NULL AFTER status', 'UPDATE orders SET paid_at = created_at'],
+    ['bank_transfers', 'order_id', 'ALTER TABLE bank_transfers ADD COLUMN order_id INT UNSIGNED NULL AFTER transferred_at'],
+    ['ingredients', 'min_qty', 'ALTER TABLE ingredients ADD COLUMN min_qty DECIMAL(14,3) NULL AFTER unit'],
+    ['ingredients', 'counted_qty', 'ALTER TABLE ingredients ADD COLUMN counted_qty DECIMAL(14,3) NULL AFTER min_qty'],
+    ['ingredients', 'counted_at', 'ALTER TABLE ingredients ADD COLUMN counted_at DATETIME NULL AFTER counted_qty'],
   ];
   for (const [table, column, ddl, after] of migrations) {
     const [rows] = await conn.query<mysql.RowDataPacket[]>(

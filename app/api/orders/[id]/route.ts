@@ -13,7 +13,7 @@ export const DELETE = withAuth<Ctx>(async (req, { params, audit }) => {
   return transaction(async (conn) => {
     const [[o]] = await conn.query<RowDataPacket[]>('SELECT * FROM orders WHERE id = ? FOR UPDATE', [id]);
     if (!o) throw new ApiError(404, 'Không tìm thấy đơn.');
-    const [items] = await conn.query<RowDataPacket[]>('SELECT name, price, qty FROM order_items WHERE order_id = ?', [id]);
+    const [items] = await conn.query<RowDataPacket[]>('SELECT name, price, qty, size FROM order_items WHERE order_id = ?', [id]);
     let reverted = false;
     let giftAlreadyTaken = 0; // số tiền không trừ lại được vì khách đã đổi quà
     if (revert && Number(o.points_added) > 0 && o.customer_id) {

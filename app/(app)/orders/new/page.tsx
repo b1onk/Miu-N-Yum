@@ -3,9 +3,11 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import type { Customer, MenuItem } from '@/lib/types';
+import { parseOrderMessage } from '@/lib/parse-order';
+import { SIZES, SIZE_LABEL, defaultSize, hasSizes, sizePrice, withSize, type Size } from '@/lib/sizes';
 import { Cat, CountUp } from '@/components/cats';
 import { Icon } from '@/components/icons';
-import { emptyDraft, readDraft, writeDraft, type Draft } from '@/components/order-draft';
+import { emptyDraft, readDraft, writeDraft, type Draft, type DraftLine } from '@/components/order-draft';
 import { Empty, api, money, useApi, useUi } from '@/components/ui';
 
 interface Earned { customerName: string; created: boolean; pending: number; amount: number }
@@ -16,12 +18,15 @@ export default function NewOrderPage() {
   const customers = useApi<Customer[]>('/api/customers');
   const [d, setD] = useState<Draft>(readDraft);
   // Mở sẵn phần đã điền dở từ lần trước
-  const [opened] = useState({ ship: !!(d.phone || d.address), custom: !!(d.custom || d.note) });
+  const [opened, setOpened] = useState({ ship: !!(d.phone || d.address), custom: !!(d.custom || d.note), v: 0 });
+  const [message, setMessage] = useState('');
+  const [parsed, setParsed] = useState<{ warnings: string[]; before: Draft; total: number } | null>(null);
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<{ name: string; total: number; msg: string } | null>(null);
   const cart = useRef<HTMLFormElement>(null);
   useEffect(() => writeDraft(d), [d]);
+  useEffect(() => { if (saved) setParsed(null); }, [saved]);
   const set = (patch: Partial<Draft>) => { setSaved(null); setD((x) => ({ ...x, ...patch })); };
 
   const itemsTotal = d.lines.reduce((s, l) => s + l.price * l.qty, 0);
@@ -30,14 +35,44 @@ export default function NewOrderPage() {
   const total = customAmount || itemsTotal;
   const known = customers.data?.find((c) => c.name.trim().toLocaleLowerCase('vi') === d.name.trim().toLocaleLowerCase('vi'));
 
-  const change = (m: { id: number; name: string; price: number }, delta: number) => {
+  const change = (m: Omit<DraftLine, 'qty'>, delta: number) => {
     setSaved(null);
     setD((x) => {
-      const ex = x.lines.find((l) => l.menuId === m.id);
-      if (!ex) return delta > 0 ? { ...x, lines: [...x.lines, { menuId: m.id, name: m.name, price: m.price, qty: delta }] } : x;
+      const ex = x.lines.find((l) => l.menuId === m.menuId && l.size === m.size);
+      if (!ex) return delta > 0 ? { ...x, lines: [...x.lines, { menuId: m.menuId, name: m.name, price: m.price, size: m.size, qty: delta }] } : x;
       const qty = ex.qty + delta;
       return { ...x, lines: qty > 0 ? x.lines.map((l) => (l === ex ? { ...l, qty } : l)) : x.lines.filter((l) => l !== ex) };
     });
+  };
+
+  const changeSize = (line: DraftLine, size: Size) => {
+    const m = menu.data?.find((x) => x.id === line.menuId);
+    if (!m) return;
+    setD((x) => {
+      const same = x.lines.find((l) => l !== line && l.menuId === line.menuId && l.size === size);
+      const next = { ...line, size, price: sizePrice(m, size), qty: line.qty + (same?.qty ?? 0) };
+      return { ...x, lines: x.lines.filter((l) => l !== same).map((l) => (l === line ? next : l)) };
+    });
+  };
+
+  const readMessage = (text: string) => {
+    if (!text.trim() || !menu.data) return;
+    const r = parseOrderMessage(text, menu.data);
+    const sum = r.lines.reduce((s, l) => s + l.price * l.qty, 0);
+    const warnings = [...r.warnings];
+    // Có món lạ thì tiền món trong giỏ không đủ → lấy tổng khách / quán đã chốt trong tin
+    const custom = r.unknown.length && r.total ? String(r.total) : '';
+    if (r.unknown.length) warnings.push(custom ? `Tổng đơn lấy theo tin: ${money(r.total)}.` : 'Tin không ghi tổng tiền, hãy nhập tiền cho món ngoài thực đơn.');
+    const next: Draft = {
+      ...emptyDraft(), earn: d.earn, name: r.name, phone: r.phone, address: r.address, lines: r.lines,
+      custom, note: [...r.unknown, ...r.notes].join('; ').slice(0, 200),
+    };
+    setSaved(null);
+    setParsed((p) => ({ warnings, before: p?.before ?? d, total: !custom && r.total && r.total !== sum ? r.total : 0 }));
+    setD(next);
+    setOpened((o) => ({ ship: !!(r.phone || r.address), custom: !!(next.custom || next.note || r.unknown.length), v: o.v + 1 }));
+    // Điện thoại: giỏ nằm dưới danh sách món, cuộn tới để kiểm tra đơn
+    if (window.matchMedia('(max-width:1000px)').matches) setTimeout(() => cart.current?.scrollIntoView({ behavior: 'smooth' }), 250);
   };
 
   const submit = async (e: React.FormEvent) => {
@@ -47,7 +82,7 @@ export default function NewOrderPage() {
     try {
       const r = await api<{ total: number; earned: Earned | null }>('/api/orders', {
         method: 'POST',
-        json: { name: d.name, phone: d.phone, address: d.address, items: d.lines.map((l) => ({ menuId: l.menuId, qty: l.qty })), custom: customAmount, customNote: d.note, earn: d.earn },
+        json: { name: d.name, phone: d.phone, address: d.address, items: d.lines.map((l) => ({ menuId: l.menuId, qty: l.qty, size: l.size })), custom: customAmount, customNote: d.note, earn: d.earn },
       });
       let msg = 'Chưa cộng điểm.';
       if (r.earned) {
@@ -58,6 +93,8 @@ export default function NewOrderPage() {
       setSaved({ name: d.name, total: r.total, msg });
       setD(emptyDraft());
       setSearch('');
+      setMessage('');
+      setOpened((o) => ({ ship: false, custom: false, v: o.v + 1 }));
       customers.reload();
       requestAnimationFrame(() => cart.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
     } catch (err) {
@@ -73,6 +110,27 @@ export default function NewOrderPage() {
   return (
     <div className="pos">
       <section className="pos-menu">
+        <div className="panel paste-box">
+          <label htmlFor="orderMessage"><b>Dán tin nhắn đặt hàng</b><small>Tự điền tên, món, size, SĐT, địa chỉ</small></label>
+          <textarea id="orderMessage" className="input" rows={message ? 5 : 2} maxLength={5000} value={message} disabled={!menu.data}
+            placeholder={'Nguyễn Văn A\n1 hộp Gà cá mix, vừa…'}
+            onChange={(e) => {
+              const el = e.currentTarget;
+              const text = el.value;
+              setMessage(text);
+              // Dán vào ô trống (hoặc dán đè hết) thì đọc luôn. Bàn phím Android dán từ khay nhớ tạm
+              // không báo sự kiện paste nên xét theo độ dài chữ vừa thêm.
+              const pasted = (e.nativeEvent as InputEvent).inputType === 'insertFromPaste';
+              const fresh = !message.trim() ? pasted || text.length - message.length >= 20 : pasted && !text.includes(message.trim());
+              if (fresh) { el.blur(); readMessage(text); }
+            }} />
+          {message.trim() && (
+            <div className="paste-actions">
+              <button type="button" className="btn secondary small" onClick={() => readMessage(message)}>Đọc tin</button>
+              <button type="button" className="btn ghost small" onClick={() => { setMessage(''); setParsed(null); }}>Xoá tin</button>
+            </div>
+          )}
+        </div>
         <input className="search full" type="search" placeholder="Tìm món…" aria-label="Tìm món" value={search} onChange={(e) => setSearch(e.target.value)} />
         {menu.error && <div className="error-box">{menu.error}</div>}
         {!menu.data ? !menu.error && <Empty title="Đang lấy thực đơn…" /> : !list.length ? (
@@ -82,11 +140,12 @@ export default function NewOrderPage() {
         ) : (
           <div className="tiles">
             {list.map((m) => {
-              const qty = d.lines.find((l) => l.menuId === m.id)?.qty ?? 0;
+              const qty = d.lines.reduce((s, l) => (l.menuId === m.id ? s + l.qty : s), 0);
+              const size = defaultSize(m);
               return (
-                <button key={m.id} type="button" className={'tile' + (qty ? ' picked' : '')} onClick={() => change(m, 1)} aria-label={`Thêm ${m.name}, ${money(m.price)}${qty ? `, đã chọn ${qty}` : ''}`}>
+                <button key={m.id} type="button" className={'tile' + (qty ? ' picked' : '')} onClick={() => change({ menuId: m.id, name: m.name, price: sizePrice(m, size), size }, 1)} aria-label={`Thêm ${m.name}, ${money(m.price)}${qty ? `, đã chọn ${qty}` : ''}`}>
                   <span className="tile-name">{m.name}</span>
-                  <span className="tile-price">{money(m.price)}</span>
+                  <span className="tile-price">{hasSizes(m) && 'Vừa '}{money(m.price)}</span>
                   {qty ? <span key={qty} className="tile-qty">{qty}</span> : <span className="tile-add" aria-hidden="true"><Icon name="plus" size={16} strokeWidth={2.6} /></span>}
                 </button>
               );
@@ -107,17 +166,34 @@ export default function NewOrderPage() {
           </div>
         ) : (
           <>
+            {parsed && (
+              <div className="paste-result" role="status">
+                {!parsed.warnings.length && !(parsed.total && total !== parsed.total) && <span>Đã đọc xong, hãy kiểm tra giỏ rồi lưu đơn.</span>}
+                {!!parsed.warnings.length && <ul>{parsed.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>}
+                {parsed.total > 0 && total !== parsed.total && (
+                  <span>Tin ghi tổng <b>{money(parsed.total)}</b>, giỏ đang là <b>{money(total)}</b>. <button type="button" className="text-link" onClick={() => { set({ custom: String(parsed.total) }); setOpened((o) => ({ ...o, custom: true, v: o.v + 1 })); }}>Dùng tổng trong tin</button></span>
+                )}
+                <div><button type="button" className="text-link" onClick={() => { const b = parsed.before; setD(b); setParsed(null); setMessage(''); setOpened((o) => ({ ship: !!(b.phone || b.address), custom: !!(b.custom || b.note), v: o.v + 1 })); }}>Hoàn tác</button></div>
+              </div>
+            )}
             {!d.lines.length ? (
               <div className="cart-empty"><Cat coat="moi" pose="eat" size={78} /><span>Chạm vào món để bỏ vào giỏ.</span></div>
             ) : (
               <div className="lines">
                 {d.lines.map((l) => (
-                  <div className="line" key={l.menuId}>
-                    <span><b>{l.name}</b><small>{money(l.price * l.qty)}</small></span>
+                  <div className="line" key={l.menuId + l.size}>
+                    <span><b>{l.name}</b><small>{money(l.price * l.qty)}</small>
+                      <select className="size-pick" aria-label={`Size của ${l.name}`} value={l.size} onChange={(e) => changeSize(l, e.target.value as Size)}>
+                        {(['', ...SIZES] as Size[]).map((s) => {
+                          const m = menu.data?.find((x) => x.id === l.menuId);
+                          return <option key={s} value={s}>{SIZE_LABEL[s]}{m && hasSizes(m) ? ` · ${money(sizePrice(m, s))}` : ''}</option>;
+                        })}
+                      </select>
+                    </span>
                     <span className="stepper">
-                      <button type="button" aria-label={`Bớt ${l.name}`} onClick={() => change({ id: l.menuId, name: l.name, price: l.price }, -1)}>−</button>
+                      <button type="button" aria-label={`Bớt ${withSize(l.name, l.size)}`} onClick={() => change(l, -1)}>−</button>
                       <span key={l.qty} className="step-n">{l.qty}</span>
-                      <button type="button" aria-label={`Thêm ${l.name}`} onClick={() => change({ id: l.menuId, name: l.name, price: l.price }, 1)}>+</button>
+                      <button type="button" aria-label={`Thêm ${withSize(l.name, l.size)}`} onClick={() => change(l, 1)}>+</button>
                     </span>
                   </div>
                 ))}
@@ -131,7 +207,7 @@ export default function NewOrderPage() {
               {known && <div className="known"><Cat coat="cam" pose="head" size={26} sticker={false} />Khách quen, đang tích {money(known.balance)}{known.pending > 0 && <b> · có {known.pending} lượt quà chờ đổi</b>}</div>}
             </div>
 
-            <details className="fold" open={opened.ship || undefined}>
+            <details key={'ship' + opened.v} className="fold" open={opened.ship || undefined}>
               <summary>Giao hàng<small>SĐT, địa chỉ</small></summary>
               <div className="field">
                 <label htmlFor="orderPhone">Số điện thoại</label>
@@ -143,7 +219,7 @@ export default function NewOrderPage() {
               </div>
             </details>
 
-            <details className="fold" open={opened.custom || undefined}>
+            <details key={'custom' + opened.v} className="fold" open={opened.custom || undefined}>
               <summary>Món ngoài thực đơn<small>Nhập tiền tay</small></summary>
               <div className="field">
                 <label htmlFor="orderCustom">Thành tiền (đ)</label>

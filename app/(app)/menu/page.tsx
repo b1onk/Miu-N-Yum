@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import type { MenuItem } from '@/lib/types';
+import { hasSizes } from '@/lib/sizes';
 import { Icon } from '@/components/icons';
 import { Empty, FilterChips, MoreMenu, api, money, useApi, useIsOwner, useOpenParams, useUi } from '@/components/ui';
 import { FeedbackHistoryModal, Stars } from '@/components/feedback';
@@ -31,7 +32,9 @@ export default function MenuPage() {
       title: 'Thêm món', confirmText: 'Thêm món',
       fields: [
         { name: 'name', label: 'Tên món', placeholder: 'Ví dụ: Pate cá hồi', required: true },
-        { name: 'price', label: 'Giá món (đ)', type: 'number', min: 0, step: 1, placeholder: 'Ví dụ: 25000', required: true },
+        { name: 'price', label: 'Giá món / size vừa (đ)', type: 'number', min: 0, step: 1, placeholder: 'Ví dụ: 25000', required: true },
+        { name: 'price_small', label: 'Giá size nhỏ (để trống nếu không có)', type: 'number', min: 1, step: 1 },
+        { name: 'price_large', label: 'Giá size to (để trống nếu không có)', type: 'number', min: 1, step: 1 },
       ],
     });
     if (!v) return;
@@ -49,7 +52,9 @@ export default function MenuPage() {
       title: 'Sửa món', confirmText: 'Lưu',
       fields: [
         { name: 'name', label: 'Tên món', value: m.name, required: true },
-        { name: 'price', label: 'Giá món (đ)', type: 'number', min: 0, step: 1, value: m.price, required: true },
+        { name: 'price', label: 'Giá món / size vừa (đ)', type: 'number', min: 0, step: 1, value: m.price, required: true },
+        { name: 'price_small', label: 'Giá size nhỏ (để trống nếu không có)', type: 'number', min: 1, step: 1, value: m.price_small ?? undefined },
+        { name: 'price_large', label: 'Giá size to (để trống nếu không có)', type: 'number', min: 1, step: 1, value: m.price_large ?? undefined },
       ],
     });
     if (!v) return;
@@ -94,6 +99,7 @@ export default function MenuPage() {
                   <div className="customer-name">{m.name} <Stars value={m.avg_rating} count={m.feedback_count} /></div>
                   <div className="money">{money(m.price)}</div>
                 </div>
+                {hasSizes(m) && <div className="customer-meta">{[m.price_small != null && `Nhỏ ${money(m.price_small)}`, `Vừa ${money(m.price)}`, m.price_large != null && `To ${money(m.price_large)}`].filter(Boolean).join(' · ')}</div>}
                 <div className="customer-meta">
                   {m.recipe_count ? <>Giá vốn {money(m.unit_cost)} · <b style={{ color: m.price && (m.unit_cost ?? 0) / m.price > 0.45 ? 'var(--red)' : 'var(--brand-text)' }}>lãi {margin}%</b></> : 'Chưa có định lượng nên chưa tính được lãi'}
                 </div>

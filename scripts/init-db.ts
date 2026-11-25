@@ -33,6 +33,9 @@ async function main() {
     ['users', 'token_version', 'ALTER TABLE users ADD COLUMN token_version INT UNSIGNED NOT NULL DEFAULT 0 AFTER display_name'],
     // Tài khoản có sẵn giữ toàn quyền (owner); tài khoản tạo mới sau này mặc định là nhân viên
     ['users', 'role', "ALTER TABLE users ADD COLUMN role VARCHAR(10) NOT NULL DEFAULT 'staff' AFTER token_version", "UPDATE users SET role = 'owner'"],
+    ['menu_items', 'price_small', 'ALTER TABLE menu_items ADD COLUMN price_small BIGINT UNSIGNED NULL AFTER price'],
+    ['menu_items', 'price_large', 'ALTER TABLE menu_items ADD COLUMN price_large BIGINT UNSIGNED NULL AFTER price_small'],
+    ['order_items', 'size', "ALTER TABLE order_items ADD COLUMN size VARCHAR(10) NOT NULL DEFAULT '' AFTER qty"],
   ];
   for (const [table, column, ddl, after] of migrations) {
     const [rows] = await conn.query<mysql.RowDataPacket[]>(

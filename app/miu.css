@@ -203,6 +203,16 @@ table.data tfoot td{border-top-color:var(--line-strong)}
 .saved small{color:var(--muted)}
 .saved-actions{display:flex;gap:8px;margin-top:14px}
 .cart-bar{display:none}
+.paste-box{display:flex;flex-direction:column;gap:8px}
+.paste-box label{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}
+.paste-box label small{color:var(--muted)}
+.paste-box textarea.input{height:auto;min-height:60px;padding:9px 12px;resize:vertical;line-height:1.45}
+.paste-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.paste-result{font-size:13px;overflow-wrap:anywhere;background:var(--hover);border-radius:14px;padding:10px 14px;margin-bottom:12px}
+.paste-result ul{margin:0 0 4px;padding-left:18px;color:var(--red)}
+.pos .line>span:first-child{min-width:0}
+.size-pick{display:block;margin-top:5px;height:32px;max-width:100%;padding:0 8px;border:1px solid var(--line-strong);border-radius:99px;background:var(--surface);color:var(--text);font:inherit;font-size:13px}
+@media(max-width:1000px){.size-pick{height:44px;font-size:16px}.paste-actions .btn{height:44px}.paste-result{font-size:14px}.paste-result .text-link{min-height:44px;font-size:14px}}
 
 /* ===== Cài đặt ===== */
 .settings{display:flex;flex-direction:column;gap:14px;max-width:760px}

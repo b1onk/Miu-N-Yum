@@ -24,7 +24,10 @@ CREATE TABLE IF NOT EXISTS customers (
 CREATE TABLE IF NOT EXISTS menu_items (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   name VARCHAR(100) NOT NULL,
+  -- price = giá gốc / size vừa; size nhỏ, to để NULL thì lấy giá gốc
   price BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  price_small BIGINT UNSIGNED NULL,
+  price_large BIGINT UNSIGNED NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -53,6 +56,8 @@ CREATE TABLE IF NOT EXISTS order_items (
   name VARCHAR(100) NOT NULL,
   price BIGINT UNSIGNED NOT NULL,
   qty INT UNSIGNED NOT NULL,
+  -- '' (không size) · nho · vua · to
+  size VARCHAR(10) NOT NULL DEFAULT '',
   CONSTRAINT fk_items_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
   CONSTRAINT fk_items_menu FOREIGN KEY (menu_item_id) REFERENCES menu_items(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -33,7 +33,9 @@ export function OrderFeedbackModal({ order, onClose, onSaved }: { order: Order; 
   const { notify } = useUi();
   const old = order.feedback ?? [];
   const [lines, setLines] = useState<Line[]>(() => {
-    const items = order.items.map((it, i) => {
+    // Cùng món khác size chỉ đánh giá một lần
+    const dishes = order.items.filter((it, i) => order.items.findIndex((x) => x.name === it.name) === i);
+    const items = dishes.map((it, i) => {
       const f = old.find((x) => x.item_name === it.name);
       return { key: 'i' + i, menuItemId: it.menu_item_id ?? null, itemName: it.name, rating: f?.rating ?? 0, comment: f?.comment ?? '' };
     });

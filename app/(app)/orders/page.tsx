@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { Order } from '@/lib/types';
+import { withSize } from '@/lib/sizes';
 import { Icon } from '@/components/icons';
 import { Empty, FilterChips, MoreMenu, api, dateVi, money, todayIso, useApi, useOpenParams, useUi } from '@/components/ui';
 import { OrderFeedbackModal } from '@/components/feedback';
@@ -124,7 +125,7 @@ export default function OrdersPage() {
                   <div className="money">{money(o.total)}</div>
                 </div>
                 <div className="order-items">
-                  {o.items.map((l, i) => <div className="oi" key={i}><span>{l.name} <span className="muted">× {l.qty}</span></span><span>{money(l.price * l.qty)}</span></div>)}
+                  {o.items.map((l, i) => <div className="oi" key={i}><span>{withSize(l.name, l.size)} <span className="muted">× {l.qty}</span></span><span>{money(l.price * l.qty)}</span></div>)}
                   {o.custom_amount > 0 && <div className="oi"><span>Custom{o.custom_note ? ` · ${o.custom_note}` : ''}</span><span>{money(o.custom_amount)}</span></div>}
                   {o.custom_amount > 0 && o.items_total > 0 && <div className="muted">(Tiền món {money(o.items_total)} không tính vì đã nhập custom)</div>}
                 </div>

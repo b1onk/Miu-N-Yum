@@ -30,6 +30,8 @@ MiuNyum là ứng dụng quản lý dành cho quán nhỏ, giúp chủ quán the
 - Thay đổi giá không ảnh hưởng đến các đơn đã lưu.
 
 ### 🧾 Đơn hàng
+- **Dán tin nhắn đặt hàng** (Zalo, Messenger): tự đọc tên, món, size, SĐT, địa chỉ, tổng tiền ngay trên trình duyệt, không dùng AI.
+- Size nhỏ / vừa / to, giá riêng cho từng size (đặt trong Thực đơn).
 - Tạo đơn từ món trong thực đơn hoặc nhập thành tiền tuỳ chỉnh cho món ngoài thực đơn.
 - Tự động cộng điểm cho khách (tạo khách mới nếu chưa có), tích điểm hàng loạt cho đơn cũ.
 - Xoá đơn có tuỳ chọn trừ lại điểm đã cộng.

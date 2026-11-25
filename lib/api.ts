@@ -193,3 +193,7 @@ export function assertCreditLimit(role: Role, amount: number): void {
     throw new ApiError(403, 'Nhân viên chỉ được cộng tối đa 5.000.000đ mỗi lần. Hãy nhờ chủ quán.');
   }
 }
+
+/** Giá không bắt buộc: bỏ trống = null. */
+export const optInt = (v: unknown, label: string): number | null =>
+  (v === undefined || v === null || v === '' ? null : int(v, label, { min: 1 }));

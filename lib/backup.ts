@@ -2,6 +2,7 @@ import 'server-only';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import type { ResultSetHeader } from 'mysql2';
 import { ApiError, MAX_ID } from './api';
+import { isSize } from './sizes';
 import { query, transaction, type PoolConnection, type RowDataPacket } from './db';
 
 /* Sao lưu / khôi phục.
@@ -21,9 +22,9 @@ export async function exportData(conn?: PoolConnection) {
   const q = async (sql: string) => (conn ? (await conn.query<RowDataPacket[]>(sql))[0] : query<RowDataPacket>(sql));
   // Trong transaction phải chạy lần lượt trên 1 kết nối
   const customers = await q('SELECT id, name, balance, pending, created_at FROM customers ORDER BY id');
-  const menu = await q('SELECT id, name, price, created_at FROM menu_items ORDER BY id');
+  const menu = await q('SELECT id, name, price, price_small, price_large, created_at FROM menu_items ORDER BY id');
   const orders = await q('SELECT * FROM orders ORDER BY id');
-  const items = await q('SELECT order_id, menu_item_id, name, price, qty FROM order_items ORDER BY id');
+  const items = await q('SELECT order_id, menu_item_id, name, price, qty, size FROM order_items ORDER BY id');
   const ingredients = await q('SELECT id, name, unit, created_at FROM ingredients ORDER BY id');
   const imports = await q(`SELECT id, ingredient_id, quantity, unit_price, total, supplier, note, imported_at, created_by, created_at
                              FROM stock_imports ORDER BY id`);
@@ -174,8 +175,11 @@ export async function restoreData(input: unknown, user: { uid: number; username:
 
     let menuMap: Map<string, number> | null = null;
     if (menu) {
-      menuMap = await upsert(conn, 'menu_items', ['name', 'price', 'created_at'],
-        await matchIds(conn, 'menu_items', menu, keepIds), (m) => [s(m.name, 100), n(m.price), toDateTime(m.created_at)]);
+      // File trước khi có size: không đụng tới giá size đang dùng
+      const sized = menu.some((m) => 'price_small' in m || 'price_large' in m);
+      menuMap = await upsert(conn, 'menu_items', ['name', 'price', 'created_at', ...(sized ? ['price_small', 'price_large'] : [])],
+        await matchIds(conn, 'menu_items', menu, keepIds),
+        (m) => [s(m.name, 100), n(m.price), toDateTime(m.created_at), ...(sized ? [n(m.price_small) || null, n(m.price_large) || null] : [])]);
     }
     const [menuRows] = await conn.query<RowDataPacket[]>('SELECT id, name FROM menu_items');
     const menuIds = new Set(menuRows.map((m) => Number(m.id)));
@@ -236,6 +240,7 @@ export async function restoreData(input: unknown, user: { uid: number; username:
         const items = (Array.isArray(o.items) ? o.items.slice(0, 200) : []).filter((l) => isRow(l) && s(l.name, 100)) as Row[];
         const clean = items.map((l) => ({
           menu: menuRef(l.menu_item_id, s(l.name, 100)), name: s(l.name, 100), price: n(l.price, 1e10), qty: Math.max(1, n(l.qty, 1e5)),
+          size: isSize(l.size) ? l.size : '',
         }));
         const itemsTotal = clean.reduce((t, l) => t + l.price * l.qty, 0);
         const custom = n(o.custom);
@@ -253,9 +258,9 @@ export async function restoreData(input: unknown, user: { uid: number; username:
           const [res] = await conn.query<ResultSetHeader>(`INSERT INTO orders (${cols.join(', ')}) VALUES ?`, [[p.values]]);
           orderId = res.insertId;
         }
-        for (const l of p.clean) lines.push([orderId, l.menu, l.name, l.price, l.qty]);
+        for (const l of p.clean) lines.push([orderId, l.menu, l.name, l.price, l.qty, l.size]);
       }
-      await bulk(conn, 'INSERT INTO order_items (order_id, menu_item_id, name, price, qty)', lines);
+      await bulk(conn, 'INSERT INTO order_items (order_id, menu_item_id, name, price, qty, size)', lines);
     }
 
     if (rows.feedback && keepIds) {

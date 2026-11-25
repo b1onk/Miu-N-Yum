@@ -1,9 +1,11 @@
 // Kiểu dữ liệu dùng chung giữa API và giao diện
+import type { Size } from './sizes';
+
 export const THRESHOLD = 500_000; // 500.000đ = 1 lượt đổi quà
 
 export interface Customer { id: number; name: string; balance: number; pending: number; created_at: string; avg_rating?: number | null; feedback_count?: number }
-export interface MenuItem { id: number; name: string; price: number; avg_rating?: number | null; feedback_count?: number; unit_cost?: number; recipe_count?: number }
-export interface OrderItem { name: string; price: number; qty: number; menu_item_id?: number | null }
+export interface MenuItem { id: number; name: string; price: number; price_small?: number | null; price_large?: number | null; avg_rating?: number | null; feedback_count?: number; unit_cost?: number; recipe_count?: number }
+export interface OrderItem { name: string; price: number; qty: number; size?: Size; menu_item_id?: number | null }
 export interface Order {
   id: number; customer_name: string; phone: string; address: string;
   items_total: number; custom_amount: number; custom_note: string; total: number;

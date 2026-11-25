@@ -260,7 +260,7 @@ table.data tfoot td{border-top-color:var(--line-strong)}
 .empty .btn{margin-top:18px}
 .tx-empty{text-align:center}
 .tab-in{animation:page-in .28s var(--ease) backwards}
-.more-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.more-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:12px}
 .more-grid a{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 4px;border-radius:var(--radius);background:var(--surface-2);text-decoration:none;font-weight:700;font-size:14px;transition:scale .25s var(--spring)}
 .more-grid a:active{scale:.94}
 .more-grid a.active{background:var(--brand-soft);color:var(--brand-text)}
@@ -387,3 +387,48 @@ table.data tfoot td{border-top-color:var(--line-strong)}
 @media(max-width:1000px){body:has(.cart-bar) .ai-fab{display:none}}
 @keyframes sheet-up{from{translate:0 100%}}
 @media print{.cat,.quick,.hero{display:none!important}}
+
+/* ===== Sắp xếp thao tác =====
+   Nút hay dùng trong tầm ngón cái, vùng chạm đủ lớn, thao tác nguy hiểm tách riêng. */
+.todo-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin-bottom:14px}
+.todo-row .todo-item{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px}
+.tel{color:var(--brand-text);font-weight:700;text-decoration:none;padding:6px 0}
+.pop-menu .danger:not(:first-child){margin-top:6px;border-top:1px solid var(--line);border-radius:0 0 10px 10px}
+.cart-foot{position:sticky;bottom:-22px;z-index:3;margin:14px -24px -22px;padding:4px 24px 18px;background:var(--surface);border-top:1px solid var(--line)}
+.cart-foot .total-box{margin:8px 0 10px;border:0;padding:0;background:none}
+body:has(.pos) .ai-fab{display:none}
+.set-logout{align-self:center;margin:4px auto 0}
+.set-fold>summary{display:flex;align-items:center;min-height:44px;cursor:pointer;list-style:none}
+.set-fold>summary::-webkit-details-marker{display:none}
+.set-fold>summary h2{margin:0}
+.set-fold>summary::after{content:"";width:8px;height:8px;margin:0 6px 4px auto;border:solid var(--muted);border-width:0 2px 2px 0;rotate:45deg}
+.set-fold[open]>summary::after{rotate:225deg;margin-bottom:-4px}
+.more-group{grid-column:1/-1;font-size:13px;font-weight:700;color:var(--muted);margin:6px 2px -4px}
+@media(max-width:1000px){
+  .pos-cart{overflow:visible}
+  .cart-foot{bottom:0;border-radius:0 0 var(--radius) var(--radius)}
+}
+@media(max-width:760px){
+  .btn.small{height:40px}
+  .hero{flex-direction:row;align-items:flex-end;padding:14px 14px 0 16px}
+  .hero-text{align-self:center;padding-bottom:14px}
+  .hero-text p{font-size:14px}
+  .hero-cats .pet:not(:nth-child(2)){display:none}
+  .hero-cats .cat{width:96px}
+  .todo-row{grid-template-columns:1fr;gap:8px}
+  .todo-row .todo-item{min-height:56px}
+  /* Tìm kiếm + nút thêm cùng hàng, bộ lọc ở dưới */
+  .toolbar:has(>.search) .search{flex:1 1 0;min-width:150px;order:1}
+  .toolbar:has(>.search)>.btn{order:2;margin-left:0}
+  .toolbar:has(>.search) .pills{order:3;flex:1 1 100%}
+  .toolbar:has(>.search) .toolbar-note{order:4}
+  .toolbar:not(:has(>.search))>.btn{flex:1 1 100%}
+  /* Chừa chỗ để nút trợ lý không che nội dung cuối trang */
+  .content{padding-bottom:calc(148px + env(safe-area-inset-bottom))}
+  /* Đang soạn đơn: ẩn thanh tab để nút Lưu nằm sát ngón cái, tránh bấm nhầm rời trang */
+  body:has(.pos) .bottom-nav{display:none}
+  body:has(.pos) .content{padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+  .cart-bar{bottom:calc(12px + env(safe-area-inset-bottom))}
+  .cart-foot{margin:14px -16px -16px;padding:4px 16px calc(12px + env(safe-area-inset-bottom))}
+  .sheet-form>.btn.full{position:sticky;bottom:0;z-index:2}
+}

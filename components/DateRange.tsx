@@ -25,14 +25,14 @@ function presets(): { label: string; from: string; to: string }[] {
 export function DateRange({ from, to, onChange }: { from: string; to: string; onChange: (from: string, to: string) => void }) {
   return (
     <div className="filters">
-      <label>Từ ngày<input type="date" value={from} max={to} onChange={(e) => e.target.value && onChange(e.target.value, to)} /></label>
-      <label>Đến ngày<input type="date" value={to} min={from} onChange={(e) => e.target.value && onChange(from, e.target.value)} /></label>
       <div className="chips">
         {presets().map((p) => (
           <button key={p.label} type="button" className={'btn small ' + (p.from === from && p.to === to ? 'primary' : 'ghost')}
             onClick={() => onChange(p.from, p.to)}>{p.label}</button>
         ))}
       </div>
+      <label>Từ ngày<input type="date" value={from} max={to} onChange={(e) => e.target.value && onChange(e.target.value, to)} /></label>
+      <label>Đến ngày<input type="date" value={to} min={from} onChange={(e) => e.target.value && onChange(from, e.target.value)} /></label>
     </div>
   );
 }

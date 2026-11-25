@@ -59,9 +59,7 @@ function AdviceTab() {
           <Cat coat="moi" pose="sit" size={84} />
           <div>
             <h2>Cố vấn kinh doanh</h2>
-            <p className="sub" style={{ margin: '4px 0 0' }}>
-              Phân tích doanh thu tuần, tháng, quý hiện tại so với cùng kỳ trước — kèm giá vốn theo định lượng, món trend và feedback của khách.
-            </p>
+            <p className="sub" style={{ margin: '4px 0 0' }}>So tuần, tháng, quý này với cùng kỳ trước.</p>
           </div>
           <button className="btn ghost" onClick={reload} disabled={loading}>{loading ? 'Đang phân tích…' : 'Phân tích lại'}</button>
         </div>
@@ -70,18 +68,6 @@ function AdviceTab() {
       {error && <div className="error-box">{error}</div>}
       {!data ? <Empty title="Đang phân tích số liệu…" /> : (
         <div style={{ opacity: loading ? 0.6 : 1 }}>
-          <section className="period-cards">
-            {data.periods.map((p) => (
-              <button key={p.key} className={'period-card' + (p.key === key ? ' on' : '')} onClick={() => setKey(p.key)}>
-                <div className="period-head"><span>{p.label}</span><span className={'score s' + Math.floor(p.score / 20)}>{p.score}</span></div>
-                <div className="period-rev">{money(p.current.revenue)}</div>
-                <div className="period-meta"><Delta value={p.growth} /> so với cùng kỳ · {scoreText(p.score)}</div>
-                <div className="progress"><span style={{ width: `${Math.min(100, (p.days_elapsed / p.days_total) * 100)}%` }} /></div>
-                <div className="period-meta">Ngày {p.days_elapsed}/{p.days_total} · dự kiến {money(p.projected_revenue)}</div>
-              </button>
-            ))}
-          </section>
-
           {!!data.top_actions.length && (
             <section className="panel" style={{ marginBottom: 14 }}>
               <h2>Việc nên làm ngay</h2>
@@ -93,6 +79,18 @@ function AdviceTab() {
               </ol>
             </section>
           )}
+
+          <section className="period-cards">
+            {data.periods.map((p) => (
+              <button key={p.key} className={'period-card' + (p.key === key ? ' on' : '')} onClick={() => setKey(p.key)}>
+                <div className="period-head"><span>{p.label}</span><span className={'score s' + Math.floor(p.score / 20)}>{p.score}</span></div>
+                <div className="period-rev">{money(p.current.revenue)}</div>
+                <div className="period-meta"><Delta value={p.growth} /> so với cùng kỳ · {scoreText(p.score)}</div>
+                <div className="progress"><span style={{ width: `${Math.min(100, (p.days_elapsed / p.days_total) * 100)}%` }} /></div>
+                <div className="period-meta">Ngày {p.days_elapsed}/{p.days_total} · dự kiến {money(p.projected_revenue)}</div>
+              </button>
+            ))}
+          </section>
 
           {period && (
             <main className="layout report">

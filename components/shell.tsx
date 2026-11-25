@@ -65,11 +65,15 @@ export function BottomNav() {
       {open && (
         <Modal title="Thêm" onClose={() => setOpen(false)} wide={false}>{() => (
           <div className="more-grid">
-            {rest.map((t) => (
-              <Link key={t.href} href={t.href} className={isActive(path, t.href) ? 'active' : undefined} onClick={() => setOpen(false)} onTouchStart={warm(t)}>
-                <Icon name={t.icon} size={24} />{t.label}
-              </Link>
-            ))}
+            {[...new Set(rest.map((t) => t.group))].flatMap((g) => [
+              <div key={'g' + g} className="more-group">{g}</div>,
+              ...rest.filter((t) => t.group === g).map((t) => (
+                <Link key={t.href} href={t.href} className={isActive(path, t.href) ? 'active' : undefined} onClick={() => setOpen(false)} onTouchStart={warm(t)}>
+                  <Icon name={t.icon} size={24} />{t.label}
+                </Link>
+              )),
+            ])}
+            <div className="more-group">Hệ thống</div>
             <Link href="/settings" className={path.startsWith('/settings') ? 'active' : undefined} onClick={() => setOpen(false)}><Icon name="gear" size={24} />Cài đặt</Link>
             <div className="more-cat"><Cat pose="sleep" coat="cam" size={96} /></div>
           </div>

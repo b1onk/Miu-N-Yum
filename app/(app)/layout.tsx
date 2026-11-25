@@ -24,7 +24,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <div className="main">
             <header className="topbar">
               <PageTitle />
-              <div className="topbar-actions"><TransferBell variant="compact" /><ThemeToggle compact /><NewOrderButton /></div>
+              <div className="topbar-actions"><TransferBell variant="compact" /><span className="desktop-only"><ThemeToggle compact /></span><NewOrderButton /></div>
             </header>
             <div className="content">{children}</div>
           </div>

@@ -47,9 +47,9 @@ function ReportsPage() {
         <div className="table-head" style={{ alignItems: 'flex-end' }}>
           <DateRange from={from} to={to} onChange={(f, t) => { setFrom(f); setTo(t); }} />
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <Link className="btn secondary" href="/advisor">Xem lời khuyên</Link>
-            {isOwner && <a className="btn primary" href={`/api/reports/revenue/export?${q}`} download>Xuất Excel</a>}
+            {isOwner && <a className="btn secondary" href={`/api/reports/revenue/export?${q}`} download>Xuất Excel</a>}
             <button className="btn ghost" onClick={() => window.print()}>In / PDF</button>
+            <Link className="btn ghost" href="/advisor">Lời khuyên</Link>
           </div>
         </div>
       </section>

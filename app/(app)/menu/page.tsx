@@ -83,7 +83,7 @@ export default function MenuPage() {
           { key: 'all', label: 'Tất cả', count: menu.length },
           { key: 'norecipe', label: 'Chưa định lượng', count: menu.filter((m) => !m.recipe_count).length },
         ]} />
-        {isOwner && <button className="btn primary push" onClick={add}><Icon name="plus" size={16} strokeWidth={2.6} />Thêm món</button>}
+        {isOwner && <button className="btn secondary push" onClick={add}><Icon name="plus" size={16} strokeWidth={2.6} />Thêm món</button>}
       </div>
       {error && <div className="error-box">{error}</div>}
       {!data ? !error && <Empty title="Đang tải…" /> : !list.length ? (

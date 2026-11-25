@@ -5,7 +5,7 @@ import type { ImportSummary, Ingredient } from '@/lib/types';
 import { DateRange } from '@/components/DateRange';
 import { CountUp } from '@/components/cats';
 import { Icon } from '@/components/icons';
-import { Empty, Modal, MoreMenu, useMounted, useOpenParams, api, dateVi, money, monthStartIso, numberVi, todayIso, useApi, useIsOwner, useUi } from '@/components/ui';
+import { Empty, Modal, MoreMenu, useMounted, useOpenParams, api, dateVi, money, monthStartIso, numberVi, todayIso, useApi, useUi } from '@/components/ui';
 
 const UNITS = ['kg', 'g', 'lít', 'ml', 'cái', 'hộp', 'gói', 'chai', 'thùng', 'bao'];
 
@@ -16,7 +16,6 @@ export default function InventoryPageGate() {
 
 function InventoryPage() {
   const { notify, confirm, form } = useUi();
-  const isOwner = useIsOwner();
   const [from, setFrom] = useState(monthStartIso);
   const [to, setTo] = useState(todayIso);
   const [filterIng, setFilterIng] = useState('');
@@ -123,7 +122,7 @@ function InventoryPage() {
           <button role="tab" aria-selected={tab === 'imports'} className={tab === 'imports' ? 'on' : ''} onClick={() => setTab('imports')}>Phiếu nhập</button>
           <button role="tab" aria-selected={tab === 'ingredients'} className={tab === 'ingredients' ? 'on' : ''} onClick={() => setTab('ingredients')}>Nguyên liệu ({ingList.length})</button>
         </div>
-        <button className="btn primary push" onClick={() => setAdding(true)}><Icon name="plus" size={16} strokeWidth={2.6} />Tạo phiếu nhập</button>
+        <button className="btn secondary push" onClick={() => setAdding(true)}><Icon name="plus" size={16} strokeWidth={2.6} />Tạo phiếu nhập</button>
       </div>
 
       {tab === 'imports' && (
@@ -184,7 +183,9 @@ function InventoryPage() {
                         <td className="num">{money(x.unit_price)}</td>
                         <td className="num"><b>{money(x.total)}</b></td>
                         <td className="muted">{[x.supplier, x.note].filter(Boolean).join(' · ') || '—'}</td>
-                        <td>{isOwner && <button className="btn danger small" onClick={() => removeImport(x.id, `${x.ingredient_name} ${dateVi(x.imported_at)}`)}>Xoá</button>}</td>
+                        <td><MoreMenu label={`Thao tác với phiếu ${x.ingredient_name} ${dateVi(x.imported_at)}`} items={[
+                          { label: 'Xoá phiếu', icon: 'x', danger: true, owner: true, onClick: () => removeImport(x.id, `${x.ingredient_name} ${dateVi(x.imported_at)}`) },
+                        ]} /></td>
                       </tr>
                     ))}
                   </tbody>

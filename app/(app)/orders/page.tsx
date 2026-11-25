@@ -102,7 +102,7 @@ export default function OrdersPage() {
       {filter === 'pending' && !!pending?.count && (
         <div className="callout">
           <span>{pending.count} đơn chưa tích, tổng <b>{money(pending.total)}</b></span>
-          <button className="btn primary small" type="button" onClick={earnAll}>Tích điểm tất cả</button>
+          <button className="btn secondary small" type="button" onClick={earnAll}>Tích điểm tất cả</button>
         </div>
       )}
       {orders.error && <div className="error-box">{orders.error}</div>}
@@ -120,7 +120,7 @@ export default function OrdersPage() {
                 <div className="order-top">
                   <div>
                     <div className="customer-name">{o.customer_name}</div>
-                    <div className="customer-meta">{o.created_at.slice(11, 16)}{o.phone && <> · {o.phone}</>}{o.address && <><br />{o.address}</>}</div>
+                    <div className="customer-meta">{o.created_at.slice(11, 16)}{o.phone && <> · <a className="tel" href={`tel:${o.phone.replace(/[^\d+]/g, '')}`}>{o.phone}</a></>}{o.address && <><br />{o.address}</>}</div>
                   </div>
                   <div className="money">{money(o.total)}</div>
                 </div>
@@ -135,7 +135,7 @@ export default function OrdersPage() {
                   </div>
                 )}
                 <div className="card-foot">
-                  {isPending(o) ? <button className="btn primary small" onClick={() => earnOne(o)}><Icon name="star" size={14} />Tích điểm</button>
+                  {isPending(o) ? <button className="btn secondary small" onClick={() => earnOne(o)}><Icon name="star" size={14} />Tích điểm</button>
                     : o.points_added > 0 && <span className="badge ok">Đã tích điểm</span>}
                   <button className="btn ghost small" onClick={() => setFbOrder(o)}>
                     {o.feedback?.length ? `★ ${Math.round((o.feedback.reduce((s, f) => s + f.rating, 0) / o.feedback.length) * 10) / 10}` : 'Feedback'}

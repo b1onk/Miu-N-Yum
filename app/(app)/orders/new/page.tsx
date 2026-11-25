@@ -13,7 +13,7 @@ import { Empty, api, money, useApi, useUi } from '@/components/ui';
 interface Earned { customerName: string; created: boolean; pending: number; amount: number }
 
 export default function NewOrderPage() {
-  const { notify } = useUi();
+  const { notify, confirm } = useUi();
   const menu = useApi<MenuItem[]>('/api/menu');
   const customers = useApi<Customer[]>('/api/customers');
   const [d, setD] = useState<Draft>(readDraft);
@@ -155,7 +155,7 @@ export default function NewOrderPage() {
       </section>
 
       <form ref={cart} className="panel pos-cart" onSubmit={submit}>
-        <div className="section-title"><h2>Giỏ hàng</h2>{count > 0 && <button type="button" className="text-link" onClick={() => set({ lines: [] })}>Xoá giỏ</button>}</div>
+        <div className="section-title"><h2>Giỏ hàng</h2>{count > 0 && <button type="button" className="text-link" onClick={async () => { if (await confirm({ title: 'Xoá giỏ', text: `Bỏ hết ${count} phần trong giỏ?`, confirmText: 'Xoá giỏ', danger: true })) set({ lines: [] }); }}>Xoá giỏ</button>}</div>
         {saved ? (
           <div className="saved" role="status">
             <Cat coat="cam" pose="wave" mood="love" size={100} />
@@ -237,11 +237,13 @@ export default function NewOrderPage() {
               <span><b>Cộng vào sổ tích điểm</b><span className="hint">Cộng cho khách trùng tên, chưa có thì tự tạo khách mới.</span></span>
             </label>
 
-            <div className="total-box">
-              {customAmount > 0 && itemsTotal > 0 && <div className="total-row"><span>Tiền món trong giỏ (không tính)</span><span>{money(itemsTotal)}</span></div>}
-              <div className="total-final"><span>Tổng đơn</span><span><CountUp value={total} format={money} /></span></div>
+            <div className="cart-foot">
+              <div className="total-box">
+                {customAmount > 0 && itemsTotal > 0 && <div className="total-row"><span>Tiền món trong giỏ (không tính)</span><span>{money(itemsTotal)}</span></div>}
+                <div className="total-final"><span>Tổng đơn</span><span><CountUp value={total} format={money} /></span></div>
+              </div>
+              <button className="btn primary full big" type="submit" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu đơn'}</button>
             </div>
-            <button className="btn primary full big" type="submit" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu đơn'}</button>
           </>
         )}
       </form>

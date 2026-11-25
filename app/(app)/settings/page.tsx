@@ -27,8 +27,8 @@ function AuditLog() {
     }
   };
   return (
-    <section className="panel">
-      <h2>Nhật ký thao tác</h2>
+    <details className="panel set-fold">
+      <summary><h2>Nhật ký thao tác</h2></summary>
       {first.error && <div className="error-box">{first.error}</div>}
       <div className="audit">
         {rows.map((r) => (
@@ -39,7 +39,7 @@ function AuditLog() {
         ))}
       </div>
       {rows.length >= 50 && !end && <button className="btn ghost" type="button" onClick={loadMore}>Xem thêm</button>}
-    </section>
+    </details>
   );
 }
 
@@ -108,7 +108,6 @@ export default function SettingsPage() {
         <div><h2>{name || 'Tài khoản'}</h2><p className="sub">{me && `Tên đăng nhập: ${me.username} · ${isOwner ? 'Chủ quán' : 'Nhân viên'}`}</p></div>
         <div className="set-actions">
           <button className="btn secondary" onClick={changePassword}><Icon name="key" size={16} />Đổi mật khẩu</button>
-          <button className="btn danger" onClick={logout}><Icon name="logout" size={16} />Đăng xuất</button>
         </div>
       </section>
       <section className="panel">
@@ -136,6 +135,7 @@ export default function SettingsPage() {
         ))}
       </section>}
       {isOwner && <AuditLog />}
+      <button className="btn ghost set-logout" onClick={logout}><Icon name="logout" size={16} />Đăng xuất</button>
     </div>
   );
 }

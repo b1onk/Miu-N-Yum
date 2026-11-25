@@ -104,7 +104,7 @@ export default function CustomersPage() {
           { key: 'ready', label: 'Chờ đổi quà', count: readyCount },
         ]} />
         <span className="toolbar-note">{gifts > 0 ? `${gifts} lượt quà đang chờ` : `${money(THRESHOLD)} = 1 lượt quà`}</span>
-        <button className="btn primary" onClick={add}><Icon name="plus" size={16} strokeWidth={2.6} />Thêm khách</button>
+        <button className="btn secondary" onClick={add}><Icon name="plus" size={16} strokeWidth={2.6} />Thêm khách</button>
       </div>
 
       {error && <div className="error-box">{error}</div>}

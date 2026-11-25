@@ -12,10 +12,11 @@ export default function HomeGate() {
   return useMounted() ? <Home /> : <Empty title="Đang tải…" />;
 }
 
+// Tạo đơn đã có nút riêng trên mọi trang nên không lặp lại ở đây
 const QUICK: { href: string; label: string; icon: IconName; tone: string }[] = [
-  { href: '/orders/new', label: 'Tạo đơn', icon: 'plus', tone: 'green' },
   { href: '/customers?add=1', label: 'Thêm khách', icon: 'users', tone: 'peach' },
   { href: '/inventory?add=1', label: 'Nhập kho', icon: 'box', tone: 'sky' },
+  { href: '/menu', label: 'Thực đơn', icon: 'menu', tone: 'green' },
   { href: '/reports', label: 'Báo cáo', icon: 'chart', tone: 'pink' },
 ];
 
@@ -60,10 +61,6 @@ function Home() {
         </div>
       </section>
 
-      <nav className="quick" aria-label="Việc hay làm">
-        {QUICK.map((x) => <Link key={x.href} href={x.href} className={'quick-item ' + x.tone}><span><Icon name={x.icon} size={22} /></span>{x.label}</Link>)}
-      </nav>
-
       {error && <div className="error-box">{error}</div>}
 
       <section className="stats">
@@ -72,7 +69,22 @@ function Home() {
         <div className="stat"><div className="stat-label">Trung bình / đơn</div><div className="stat-value">{r ? <CountUp value={r.avg_order} format={money} /> : '…'}</div></div>
       </section>
 
-      <div className="layout report">
+      {loaded && todo.length > 0 && (
+        <section className="todo-row" aria-label="Cần làm">
+          {todo.map((x) => (
+            <Link key={x.href} href={x.href} className="todo-item">
+              <span className={'todo-icon ' + x.tone}><Icon name={x.icon} size={18} /></span>
+              <span><b>{x.title}</b><small>{x.hint}</small></span>
+            </Link>
+          ))}
+        </section>
+      )}
+
+      <nav className="quick" aria-label="Việc hay làm">
+        {QUICK.map((x) => <Link key={x.href} href={x.href} className={'quick-item ' + x.tone}><span><Icon name={x.icon} size={22} /></span>{x.label}</Link>)}
+      </nav>
+
+      <div className={r?.top_items.length ? 'layout report' : undefined}>
         <section className="panel">
           <div className="section-title"><h2>Đơn mới nhất</h2><Link className="text-link" href="/orders">Tất cả đơn</Link></div>
           {!orders.data ? <Empty title="Đang tải…" /> : !orders.data.orders.length ? (
@@ -89,19 +101,6 @@ function Home() {
           )}
         </section>
         <div className="stack">
-          <section className="panel">
-            <h2>Cần làm</h2>
-            {!loaded ? <Empty title="Đang tải…" /> : !todo.length ? <Empty title="Xong hết việc rồi" hint="Boss đi ngủ đây." /> : (
-              <div className="todo">
-                {todo.map((x) => (
-                  <Link key={x.href} href={x.href} className="todo-item">
-                    <span className={'todo-icon ' + x.tone}><Icon name={x.icon} size={18} /></span>
-                    <span><b>{x.title}</b><small>{x.hint}</small></span>
-                  </Link>
-                ))}
-              </div>
-            )}
-          </section>
           {!!r?.top_items.length && (
             <section className="panel">
               <h2>Món bán hôm nay</h2>

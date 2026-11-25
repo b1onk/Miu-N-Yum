@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { AiAnswer } from '@/lib/types';
 import { Cat } from './cats';
 import { Icon } from './icons';
-import { Empty, HttpError, api, useApi } from './ui';
+import { Empty, HttpError, api, useApi, useMe } from './ui';
 
 interface Msg { role: 'user' | 'assistant'; content: string; meta?: AiAnswer; error?: boolean; limited?: boolean }
 interface AiStatus { configured: boolean; model: string; provider: string }
@@ -20,9 +20,48 @@ const SUGGEST = [
 
 /* ---------- Trạng thái hội thoại dùng chung ----------
  * Đặt ở layout nhóm (app) nên lịch sử còn nguyên khi đóng/mở bong bóng, chuyển trang,
- * và dùng chung giữa bong bóng nổi với tab "Trợ lý AI" ở trang Cố vấn. */
+ * và dùng chung giữa bong bóng nổi với tab "Trợ lý AI" ở trang Cố vấn.
+ * Lưu trên trình duyệt này, riêng từng tài khoản; tròn 7 ngày kể từ tin đầu tiên thì xoá cả cuộc trò chuyện. */
+const KEEP_MS = 7 * 24 * 3600_000;
+const MAX_MSGS = 200;
+const PREFIX = 'miu_ai_chat:';
+interface Chat { user: string; startedAt: number; msgs: Msg[]; restored: number }
+const blank = (user: string): Chat => ({ user, startedAt: 0, msgs: [], restored: 0 });
+const expired = (c: { startedAt: number }) => c.startedAt > 0 && Date.now() - c.startedAt >= KEEP_MS;
+
+function loadChat(user: string): Chat {
+  try {
+    const raw = localStorage.getItem(PREFIX + user);
+    const d = raw ? JSON.parse(raw) : null;
+    const msgs = (Array.isArray(d?.msgs) ? d.msgs : []).filter((m: Msg | null) =>
+      m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string'
+      && (!m.meta || (Array.isArray(m.meta.sources) && Array.isArray(m.meta.warnings)))) as Msg[];
+    if (msgs.length && Number(d.startedAt) > 0 && !expired(d)) return { user, startedAt: Number(d.startedAt), msgs, restored: msgs.length };
+  } catch {}
+  return blank(user);
+}
+
+function saveChat(c: Chat) {
+  try {
+    if (!c.msgs.length) localStorage.removeItem(PREFIX + c.user);
+    else localStorage.setItem(PREFIX + c.user, JSON.stringify({ startedAt: c.startedAt, msgs: c.msgs }));
+  } catch {}
+}
+
+/** Xoá cuộc trò chuyện quá hạn của mọi tài khoản từng dùng trình duyệt này. */
+function purgeExpired() {
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith(PREFIX)) {
+      let drop = true;
+      try { drop = expired(JSON.parse(localStorage.getItem(k) || '{}')); } catch {}
+      if (drop) localStorage.removeItem(k);
+    }
+  } catch {}
+}
 interface ChatCtx {
   msgs: Msg[];
+  /** Số tin khôi phục từ lần trước (không tính là tin mới). */
+  restored: number;
   busy: boolean;
   send: (q: string) => void;
   clear: () => void;
@@ -39,35 +78,81 @@ function useChat(): ChatCtx {
 }
 
 export function AiChatProvider({ children }: { children: ReactNode }) {
-  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const user = useMe()?.username ?? '';
+  const [chat, setChat] = useState<Chat>(() => blank(''));
   const [busy, setBusy] = useState(false);
   const [inline, setInline] = useState(0);
   const busyRef = useRef(false);
-  const msgsRef = useRef<Msg[]>([]);
-  msgsRef.current = msgs;
+  const chatRef = useRef(chat);
+  chatRef.current = chat;
+
+  // Biết tài khoản thì khôi phục hội thoại; tin đã gửi trong lúc chờ được nối vào sau
+  useEffect(() => {
+    if (!user) return;
+    purgeExpired();
+    setChat((c) => {
+      if (c.user === user) return c;
+      const saved = loadChat(user);
+      return c.user || !c.msgs.length ? saved
+        : { ...saved, startedAt: saved.startedAt || c.startedAt, msgs: [...saved.msgs, ...c.msgs] };
+    });
+  }, [user]);
+
+  // Ghi theo tài khoản gắn với chính hội thoại đó, nên đổi tài khoản không ghi lẫn
+  useEffect(() => { if (chat.user) saveChat(chat); }, [chat]);
+
+  // Đang mở mà tới hạn thì xoá luôn; tab khác đổi hội thoại thì cập nhật theo
+  useEffect(() => {
+    const check = () => {
+      if (busyRef.current) return;
+      purgeExpired();
+      setChat((c) => (expired(c) ? blank(c.user) : c));
+    };
+    const onStorage = (e: StorageEvent) => {
+      const u = chatRef.current.user;
+      if (u && e.key === PREFIX + u && !busyRef.current) setChat(loadChat(u));
+    };
+    const timer = setInterval(check, 60_000);
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
 
   const send = useCallback(async (q: string) => {
     const question = q.trim();
     if (!question || busyRef.current) return;
-    const history = msgsRef.current.filter((m) => !m.error && !m.meta?.out_of_scope).map((m) => ({ role: m.role, content: m.content }));
-    setMsgs((m) => [...m, { role: 'user', content: question }]);
+    const owner = chatRef.current.user;
+    const base = expired(chatRef.current) ? [] : chatRef.current.msgs;
+    // Máy chủ chỉ dùng 6 tin gần nhất, mỗi tin 500 ký tự → không gửi cả tuần hội thoại
+    const history = base.filter((m) => !m.error && !m.meta?.out_of_scope).slice(-6)
+      .map((m) => ({ role: m.role, content: m.content.slice(0, 500) }));
+    const add = (m: Msg) => setChat((c) => {
+      if (owner && c.user !== owner) return c; // đã đổi tài khoản trong lúc chờ
+      const b = m.role === 'user' && expired(c) ? blank(c.user) : c;
+      return { ...b, startedAt: b.startedAt || Date.now(), msgs: [...b.msgs, m].slice(-MAX_MSGS) };
+    });
+    add({ role: 'user', content: question });
     busyRef.current = true;
     setBusy(true);
     try {
       const r = await api<AiAnswer>('/api/ai/ask', { method: 'POST', json: { question, history } });
-      setMsgs((m) => [...m, { role: 'assistant', content: r.answer, meta: r }]);
+      add({ role: 'assistant', content: r.answer, meta: r });
     } catch (e) {
       const limited = e instanceof HttpError && e.status === 429;
-      setMsgs((m) => [...m, { role: 'assistant', content: (e as Error).message, error: true, limited }]);
+      add({ role: 'assistant', content: (e as Error).message, error: true, limited });
     } finally {
       busyRef.current = false;
       setBusy(false);
     }
   }, []);
-  const clear = useCallback(() => { if (!busyRef.current) setMsgs([]); }, []);
+  const clear = useCallback(() => { if (!busyRef.current) setChat((c) => blank(c.user)); }, []);
 
   return (
-    <Ctx.Provider value={{ msgs, busy, send, clear, inline, setInline }}>
+    <Ctx.Provider value={{ msgs: chat.msgs, restored: chat.restored, busy, send, clear, inline, setInline }}>
       {children}
       <ChatBubble />
     </Ctx.Provider>
@@ -166,7 +251,7 @@ function NotConfigured() {
 /** Khung chat đầy đủ (tab "Trợ lý AI" ở trang Cố vấn). */
 export function AiChat() {
   const status = useApi<AiStatus>('/api/ai/status');
-  const { setInline } = useChat();
+  const { msgs, busy, clear, setInline } = useChat();
   useEffect(() => {
     setInline((n) => n + 1);
     return () => setInline((n) => n - 1);
@@ -180,11 +265,12 @@ export function AiChat() {
           <h2>Trợ lý AI</h2>
           <p className="sub" style={{ margin: '4px 0 0' }}>Chỉ trả lời dựa trên dữ liệu của quán trong app, có ghi nguồn và tự kiểm tra số liệu.</p>
         </div>
+        {!!msgs.length && <button type="button" className="btn ghost small" onClick={clear} disabled={busy}>Hội thoại mới</button>}
         {status.data.configured && <span className="muted-chip">{status.data.model}</span>}
       </div>
       {!status.data.configured && <NotConfigured />}
       <Conversation status={status.data} />
-      <p className="footnote">AI có thể sai. Câu trả lời chỉ dựa trên dữ liệu đã tổng hợp (cập nhật mỗi 5 phút); số liệu chính thức xem ở trang Báo cáo. Tên, SĐT, địa chỉ khách không được gửi cho AI.</p>
+      <p className="footnote">AI có thể sai. Câu trả lời chỉ dựa trên dữ liệu đã tổng hợp (cập nhật mỗi 5 phút); số liệu chính thức xem ở trang Báo cáo. Tên, SĐT, địa chỉ khách không được gửi cho AI. Cuộc trò chuyện được lưu trên trình duyệt này và tự xoá sau 7 ngày.</p>
     </section>
   );
 }
@@ -193,7 +279,7 @@ export function AiChat() {
 const MOBILE = '(max-width: 639px)';
 
 function ChatBubble() {
-  const { msgs, busy, clear, inline } = useChat();
+  const { msgs, restored, busy, clear, inline } = useChat();
   const [open, setOpen] = useState(false);
   const [seen, setSeen] = useState(0); // số tin đã xem, để hiện chấm báo có trả lời mới
   const btn = useRef<HTMLButtonElement>(null);
@@ -211,6 +297,7 @@ function ChatBubble() {
   }, []);
 
   useEffect(() => { if (open) setSeen(msgs.length); }, [open, msgs.length]);
+  useEffect(() => { setSeen(restored); }, [restored]);
   // Trang có khung chat đầy đủ thì thu bong bóng lại
   useEffect(() => { if (hidden) setOpen(false); }, [hidden]);
 

@@ -6,11 +6,13 @@ import { useEffect, useRef, useState } from 'react';
 import type { Customer, MenuItem, Order } from '@/lib/types';
 import { orderTotal } from '@/lib/order-status';
 import { parseOrderMessage } from '@/lib/parse-order';
+import { readSpeech } from '@/lib/speech-order';
 import { SIZES, SIZE_LABEL, defaultSize, hasSizes, sizePrice, withSize, type Size } from '@/lib/sizes';
 import { Cat, CountUp } from '@/components/cats';
 import { Icon } from '@/components/icons';
 import { emptyDraft, readDraft, writeDraft, type Draft, type DraftLine } from '@/components/order-draft';
 import { PayModal } from '@/components/pay';
+import { VoiceOrder } from '@/components/voice-order';
 import { Empty, api, money, useApi, useUi } from '@/components/ui';
 
 interface Earned { customerName: string; created: boolean; pending: number; amount: number }
@@ -42,6 +44,7 @@ export function OrderForm({ order }: { order?: Order }) {
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<{ id: number; name: string; total: number; msg: string } | null>(null)
   const [paying, setPaying] = useState(false);
+  const [voice, setVoice] = useState(false);
   const cart = useRef<HTMLFormElement>(null);
   useEffect(() => { if (!order) writeDraft(d); }, [d, order]);
   useEffect(() => { if (saved) setParsed(null); }, [saved]);
@@ -83,11 +86,11 @@ export function OrderForm({ order }: { order?: Order }) {
     });
   };
 
-  const readMessage = (text: string) => {
+  const readMessage = (text: string, extra: string[] = []) => {
     if (!text.trim() || !menu.data) return;
     const r = parseOrderMessage(text, menu.data);
     const sum = r.lines.reduce((s, l) => s + l.price * l.qty, 0);
-    const warnings = [...r.warnings];
+    const warnings = [...extra, ...r.warnings];
     // Có món lạ thì tiền món trong giỏ không đủ → lấy tổng khách / quán đã chốt trong tin
     const custom = r.unknown.length && r.total ? String(Math.max(0, r.total - r.ship + r.discount)) : '';
     if (r.unknown.length) warnings.push(custom ? `Tổng đơn lấy theo tin: ${money(r.total)}.` : 'Tin không ghi tổng tiền, hãy nhập tiền cho món ngoài thực đơn.');
@@ -146,7 +149,10 @@ export function OrderForm({ order }: { order?: Order }) {
     <div className="pos">
       <section className="pos-menu">
         {!order && <div className="panel paste-box">
-          <label htmlFor="orderMessage"><b>Dán tin nhắn đặt hàng</b><small>Tự điền tên, món, size, SĐT, địa chỉ</small></label>
+          <div className="paste-head">
+            <label htmlFor="orderMessage"><b>Dán tin nhắn đặt hàng</b><small>Tự điền tên, món, size, SĐT, địa chỉ</small></label>
+            <button type="button" className="btn secondary small" disabled={!menu.data} onClick={() => setVoice(true)}><Icon name="mic" size={16} />Nói đơn</button>
+          </div>
           <textarea id="orderMessage" className="input" rows={message ? 5 : 2} maxLength={5000} value={message} disabled={!menu.data}
             placeholder={'Nguyễn Văn A\n1 hộp Gà cá mix, vừa…'}
             onChange={(e) => {
@@ -296,6 +302,11 @@ export function OrderForm({ order }: { order?: Order }) {
         )}
       </form>
 
+      {voice && menu.data && <VoiceOrder menuNames={menu.data.map((m) => m.name)} onClose={() => setVoice(false)} onDone={(t) => {
+        const { message: msg, warnings } = readSpeech(t, menu.data!.map((m) => m.name));
+        setMessage(msg);
+        readMessage(msg, warnings);
+      }} />}
       {paying && saved && <PayModal orderId={saved.id} onClose={() => setPaying(false)} onPaid={() => {}} />}
       {count > 0 && (
         <button type="button" className="cart-bar" onClick={() => cart.current?.scrollIntoView({ behavior: 'smooth' })}>

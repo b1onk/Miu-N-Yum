@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test lib/parse-order.test.ts lib/order-status.test.ts",
+    "test": "tsx --test lib/parse-order.test.ts lib/order-status.test.ts lib/speech-order.test.ts",
     "db:init": "tsx scripts/init-db.ts",
     "db:seed": "tsx scripts/seed-demo.ts",
     "user:create": "tsx scripts/create-user.ts",

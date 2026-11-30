@@ -479,3 +479,23 @@ body:has(.pos) .ai-fab{display:none}
   .cart-foot{margin:14px -16px -16px;padding:4px 16px calc(12px + env(safe-area-inset-bottom))}
   .sheet-form>.btn.full{position:sticky;bottom:0;z-index:2}
 }
+
+/* ===== Ghi đơn bằng giọng nói ===== */
+.voice{display:flex;flex-direction:column;align-items:stretch;gap:10px}
+.voice-mic{align-self:center;width:84px;height:84px;border-radius:50%;border:0;display:grid;place-items:center;cursor:pointer;background:var(--brand);color:#fff;box-shadow:var(--shadow-pop);transition:transform .15s var(--ease),background .2s}
+.voice-mic:hover{background:var(--brand-hover)}
+.voice-mic:active{transform:scale(.94)}
+.voice-mic:disabled{opacity:.5;cursor:default}
+.voice-mic.on{background:var(--red);animation:voice-pulse 1.3s ease-out infinite}
+@keyframes voice-pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--red) 45%,transparent)}100%{box-shadow:0 0 0 22px transparent}}
+.voice-state{text-align:center;color:var(--muted);font-size:14px;min-height:20px}
+.voice-text.input{height:auto;min-height:110px;padding:10px 12px;resize:vertical;line-height:1.5}
+.voice .hint{margin:0}
+.voice .modal-actions{margin-top:6px}
+@media(prefers-reduced-motion:reduce){.voice-mic.on{animation:none}}
+@media(max-width:1000px){.voice-text.input{font-size:16px}}
+.paste-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.paste-head .btn{flex-shrink:0;gap:6px}
+@media(max-width:1000px){.paste-head .btn{height:44px}}
+.voice-unclear{font-size:13px;background:var(--amber-soft);border:1px solid var(--amber-line);border-radius:var(--radius-sm);padding:8px 12px}
+.voice-unclear ul{margin:4px 0 0;padding-left:18px}

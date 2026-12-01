@@ -5,6 +5,7 @@ import { STATUS_LABEL, orderCode, type OrderStatus } from '@/lib/order-status';
 import { directionsTo, googleMapsLink, type LatLng } from '@/lib/route-opt';
 import { Icon } from '@/components/icons';
 import { RouteMap } from '@/components/route-map';
+import { AddressInput } from '@/components/address-input';
 import { Empty, api, money, useApi, useIsOwner, useUi } from '@/components/ui';
 
 interface Shop { address: string; lat: number; lng: number }
@@ -222,7 +223,7 @@ function ShopBox({ shop, onSaved }: { shop: Shop | null; onSaved: () => void }) 
       <form className="card route-shop-form" onSubmit={save}>
         <div className="field">
           <label htmlFor="shop-addr">Địa chỉ quán (điểm xuất phát)</label>
-          <input id="shop-addr" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="vd. 12 Lê Duẩn, Hải Châu, Đà Nẵng" required maxLength={255} autoFocus />
+          <AddressInput id="shop-addr" value={address} onChange={setAddress} placeholder="Gõ tên đường, vd. 12 Lê Duẩn" required maxLength={255} autoFocus />
         </div>
         <div className="field">
           <label htmlFor="shop-pin">Link Google Maps hoặc toạ độ <span className="muted">(không bắt buộc — dùng khi tìm theo chữ bị lệch)</span></label>

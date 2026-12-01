@@ -14,6 +14,7 @@ import { Icon } from '@/components/icons';
 import { emptyDraft, readDraft, writeDraft, type Draft, type DraftLine } from '@/components/order-draft';
 import { PayModal } from '@/components/pay';
 import { VoiceOrder } from '@/components/voice-order';
+import { AddressInput } from '@/components/address-input';
 import { Empty, api, money, useApi, useUi } from '@/components/ui';
 
 interface Earned { customerName: string; created: boolean; pending: number; amount: number }
@@ -288,7 +289,8 @@ export function OrderForm({ order }: { order?: Order }) {
               </div>
               <div className="field">
                 <label htmlFor="orderAddress">Địa chỉ</label>
-                <textarea id="orderAddress" placeholder="Số nhà, đường, phường, quận..." maxLength={300} value={d.address} onChange={(e) => set({ address: e.target.value })} />
+                <AddressInput id="orderAddress" multiline placeholder="Gõ tên đường, địa điểm… hoặc nhập SĐT để hiện địa chỉ cũ" maxLength={300}
+                  value={d.address} phone={d.phone} onChange={(address) => set({ address })} />
               </div>
               <div className="field">
                 <label htmlFor="orderShip">Phí ship (đ)</label>

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { ApiError, readJson, str, withAuth } from '@/lib/api';
-import { geocode, pinAddress, resolvePin } from '@/lib/geo';
+import { geocode, pinAddress, rememberAddress, resolvePin } from '@/lib/geo';
 
 // Đổi 1 địa chỉ khách → toạ độ. Trình duyệt gọi lần lượt từng địa chỉ (Nominatim giới hạn 1 lần/giây,
 // gộp cả loạt vào 1 request dễ quá thời gian chờ của Netlify).
@@ -8,6 +8,11 @@ import { geocode, pinAddress, resolvePin } from '@/lib/geo';
 export const POST = withAuth(async (req) => {
   const body = await readJson(req);
   const address = str(body.address, 'Địa chỉ', { required: true, max: 255 });
+  // Chọn từ gợi ý địa chỉ: đã có toạ độ, chỉ cần nhớ lại
+  if (typeof body.lat === 'number' && typeof body.lng === 'number') {
+    await rememberAddress(address, { lat: body.lat, lng: body.lng });
+    return NextResponse.json({ ok: true });
+  }
   const pinText = str(body.pin, 'Toạ độ', { max: 2000 });
   if (pinText) {
     const p = await resolvePin(pinText);

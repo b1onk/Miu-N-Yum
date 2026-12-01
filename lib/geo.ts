@@ -114,6 +114,79 @@ export async function resolvePin(text: string): Promise<LatLng | null> {
   return null;
 }
 
+const PHOTON_URL = process.env.PHOTON_URL || 'https://photon.komoot.io/api/';
+
+interface PhotonFeature {
+  geometry: { coordinates: [number, number] };
+  properties: { name?: string; housenumber?: string; street?: string; district?: string; locality?: string; city?: string; county?: string; state?: string };
+}
+
+/** Chữ thường, bỏ dấu (đ → d) để so khớp chữ người dùng gõ không dấu. */
+export const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase();
+const noRoadWord = (s = '') => s.replace(/^(?:đường|phố)\s+/i, '');
+
+/** Tách phần số nhà / kiệt người dùng gõ ở đầu ("52", "K12/3", "kiệt 45") khỏi phần tên đường. */
+export function splitHouse(q: string): { house: string; rest: string } {
+  const m = /^\s*((?:(?:số|so)\s*)?(?:(?:k|kiệt|kiet|hẻm|hem|h|ngõ|ngo)\.?\s*)?\d+[\w/-]*(?:\s+(?:kiệt|kiet|k|hẻm|hem)\.?\s*\d+[\w/-]*)?)\s*,?\s+(.*)$/i.exec(q);
+  return m && /\p{L}/u.test(m[2]) ? { house: m[1].trim(), rest: m[2].trim() } : { house: '', rest: q.trim() };
+}
+
+/** Gợi ý địa điểm khi đang gõ (Photon — OpenStreetMap, làm riêng cho tìm-khi-gõ; Nominatim cấm dùng kiểu này). */
+export async function suggestPlaces(q: string): Promise<{ text: string; sub: string; lat?: number; lng?: number }[]> {
+  const { house, rest } = splitHouse(q);
+  if (rest.length < 2) return [];
+  const p = new URLSearchParams({
+    q: rest, limit: '15', lat: '16.0544', lon: '108.2022',
+    bbox: `${DN_BOX.west},${DN_BOX.south},${DN_BOX.east},${DN_BOX.north}`,
+  });
+  const res = await fetch(`${PHOTON_URL}?${p}`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(4000) });
+  if (!res.ok) return [];
+  const { features = [] } = (await res.json()) as { features?: PhotonFeature[] };
+  const words = fold(rest).split(/[\s,]+/).filter((w) => w.length > 0);
+  // Mỗi chữ đã gõ phải là đầu của 1 chữ trong tên (gõ dở "nguyen van l" vẫn khớp)
+  const matches = (s: string) => {
+    const hay = fold(s).split(/[\s,/-]+/);
+    return words.every((w) => hay.some((h) => h.startsWith(w)));
+  };
+  const seen = new Set<string>();
+  const list = features.flatMap((f) => {
+    const [lng, lat] = f.geometry.coordinates;
+    const a = f.properties;
+    if (!inDaNang({ lat, lng })) return [];
+    const street = noRoadWord(a.street).replace(/\s+(?:đường|phố)\s+/gi, ' ');
+    const name = noRoadWord(a.name).replace(/\s+(?:đường|phố)\s+/gi, ' ');
+    const isStreet = !!name && (name === street || !a.street) && !a.housenumber;
+    const alley = isStreet && /^(?:kiệt|hẻm|ngõ)\s/i.test(name);
+    if (house && alley) return []; // đã gõ số nhà / kiệt thì không ghép thêm vào tên kiệt khác
+    // Phải khớp đủ chữ đã gõ trong tên hoặc tên đường, nếu không là kết quả "đoán bừa" của Photon
+    if (!matches(name) && !matches(street)) return [];
+    const area = [...new Set([a.district, a.city ?? a.county ?? a.state].filter(Boolean))] as string[];
+    let head: string;
+    if (isStreet) head = (house ? `${house} ` : '') + name;
+    else head = [name, [a.housenumber, street].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+    if (!head) return [];
+    const text = [head, ...area].join(', ');
+    const k = fold(text);
+    if (seen.has(k)) return [];
+    seen.add(k);
+    // Đã ghép số nhà vào tên đường thì toạ độ (giữa con đường) không đúng nhà → để lúc tính đường tự tìm lại
+    const exact = !(isStreet && house);
+    return [{ alley, text, sub: (isStreet ? (alley ? 'Kiệt · ' : 'Đường · ') : '') + (area.join(', ') || 'Đà Nẵng'), ...(exact ? { lat, lng } : {}) }];
+  });
+  // Đường chính trước kiệt (sort ổn định, giữ thứ tự liên quan của Photon)
+  return list.sort((x, y) => Number(x.alley) - Number(y.alley)).slice(0, 5).map(({ alley: _, ...s }) => s);
+}
+
+/** Ghi nhớ toạ độ của 1 địa chỉ vừa chọn từ gợi ý (để tính đường không phải tìm lại; tự hết hạn như bình thường). */
+export async function rememberAddress(address: string, p: LatLng) {
+  const key = norm(address).slice(0, 255);
+  if (!key || parseLatLng(address) || !inDaNang(p)) return;
+  await execute(
+    `INSERT INTO geocode_cache (q, lat, lng, label, approx) VALUES (?, ?, ?, 'Chọn từ gợi ý', 0)
+     ON DUPLICATE KEY UPDATE lat = IF(pinned, lat, VALUES(lat)), lng = IF(pinned, lng, VALUES(lng)), approx = IF(pinned, approx, 0), used_at = NOW()`,
+    [key, p.lat, p.lng]);
+}
+
 /** Ghi đè toạ độ cho 1 địa chỉ (khi người dùng ghim tay trên bản đồ / dán link). */
 export async function pinAddress(address: string, p: LatLng) {
   const key = norm(address).slice(0, 255);

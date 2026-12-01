@@ -2,6 +2,7 @@
 
 import type { Forecast } from '@/lib/types';
 import { ColumnChart } from './charts';
+import { Fold } from './report-kit';
 import { Empty, dateVi, money, numberVi, useApi } from './ui';
 
 const WD = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
@@ -39,23 +40,25 @@ export function ForecastView() {
           <section className="panel">
             <div className="section-title"><h2>Doanh thu: 28 ngày qua và 14 ngày tới</h2></div>
             <ColumnChart series={['Thực tế', 'Dự báo']} format={money} labelEvery={3} data={chart} />
-            <div className="table-wrap" style={{ marginTop: 14 }}>
-              <table className="data">
-                <thead><tr><th>Ngày</th><th className="num">Dự báo</th><th className="num">Khoảng 80%</th><th className="num">Số đơn</th></tr></thead>
-                <tbody>{f.daily.map((d, i) => (
-                  <tr key={d.date}>
-                    <td>{wd(d.date)} {dateVi(d.date)}{i === 0 && <span className="muted-chip">hôm nay · đã thu {money(f.today_actual.revenue)}</span>}</td>
-                    <td className="num"><b>{money(d.revenue)}</b></td>
-                    <td className="num muted">{money(d.low)} – {money(d.high)}</td>
-                    <td className="num">{numberVi(d.orders)}</td>
-                  </tr>
-                ))}</tbody>
-              </table>
-            </div>
-            <p className="footnote">
-              {f.method}. Khoảng 80%: 8/10 ngày thực tế dự kiến rơi vào khoảng này.
-              {acc && <> Kiểm tra lại {acc.days} ngày gần nhất: dự báo {money(acc.predicted_total)}, thực tế {money(acc.actual_total)} — sai số mô hình <b>{acc.model_error}%</b>{acc.naive_error !== null && <> (cách đơn giản “bằng cùng thứ tuần trước”: {acc.naive_error}%)</>}.</>}
-            </p>
+            <Fold inline title="Dự báo từng ngày & độ chính xác" hint={acc ? `sai số ${acc.model_error}%` : undefined}>
+              <div className="table-wrap">
+                <table className="data">
+                  <thead><tr><th>Ngày</th><th className="num">Dự báo</th><th className="num">Khoảng 80%</th><th className="num">Số đơn</th></tr></thead>
+                  <tbody>{f.daily.map((d, i) => (
+                    <tr key={d.date}>
+                      <td>{wd(d.date)} {dateVi(d.date)}{i === 0 && <span className="muted-chip">hôm nay · đã thu {money(f.today_actual.revenue)}</span>}</td>
+                      <td className="num"><b>{money(d.revenue)}</b></td>
+                      <td className="num muted">{money(d.low)} – {money(d.high)}</td>
+                      <td className="num">{numberVi(d.orders)}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+              <p className="footnote">
+                {f.method}. Khoảng 80%: 8/10 ngày thực tế dự kiến rơi vào khoảng này.
+                {acc && <> Kiểm tra lại {acc.days} ngày gần nhất: dự báo {money(acc.predicted_total)}, thực tế {money(acc.actual_total)} — sai số mô hình <b>{acc.model_error}%</b>{acc.naive_error !== null && <> (cách đơn giản “bằng cùng thứ tuần trước”: {acc.naive_error}%)</>}.</>}
+              </p>
+            </Fold>
           </section>
 
           <section className="panel">

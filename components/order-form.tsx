@@ -4,9 +4,10 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import type { Customer, MenuItem, Order } from '@/lib/types';
-import { orderTotal } from '@/lib/order-status';
+import { orderParts, orderTotal } from '@/lib/order-status';
+import { PROMO_STATE_LABEL, bestPromo, promoAmount, promoState, type Promo, type PromoCart } from '@/lib/promotions';
+import { usePromos } from '@/components/promos';
 import { parseOrderMessage } from '@/lib/parse-order';
-import { readSpeech } from '@/lib/speech-order';
 import { SIZES, SIZE_LABEL, defaultSize, hasSizes, sizePrice, withSize, type Size } from '@/lib/sizes';
 import { Cat, CountUp } from '@/components/cats';
 import { Icon } from '@/components/icons';
@@ -22,8 +23,9 @@ const lineKey = (l: DraftLine) => (l.itemId ? 'i' + l.itemId : l.menuId + l.size
 const folds = (d: Draft) => ({ ship: !!(d.phone || d.address || d.ship), custom: !!(d.custom || d.note || d.discount) });
 
 const fromOrder = (o: Order): Draft => ({
-  name: o.customer_name, phone: o.phone, address: o.address, note: o.custom_note, earn: o.points_added > 0,
-  custom: o.custom_amount ? String(o.custom_amount) : '', ship: o.ship_fee ? String(o.ship_fee) : '', discount: o.discount ? String(o.discount) : '',
+  name: o.customer_name, phone: o.phone, address: o.address, note: o.custom_note, earn: o.points_added > 0, promo: o.promo_id ?? null,
+  custom: o.custom_amount ? String(o.custom_amount) : '', ship: orderParts(o).ship ? String(orderParts(o).ship) : '',
+  discount: orderParts(o).manual ? String(orderParts(o).manual) : '',
   lines: o.items.map((l) => ({
     menuId: l.menu_item_id ?? 0, itemId: l.id, name: l.name, price: l.price, qty: l.qty, size: l.size ?? '', orig: { price: l.price, size: l.size ?? '' },
   })),
@@ -57,7 +59,32 @@ export function OrderForm({ order }: { order?: Order }) {
   const customAmount = amount(d.custom);
   const ship = amount(d.ship);
   const discount = amount(d.discount);
-  const total = orderTotal(itemsTotal, customAmount, ship, discount);
+  const { promos, now, data: promoData } = usePromos();
+  const promoCart: PromoCart = { lines: d.lines.map((l) => ({ menuId: l.menuId || null, price: l.price, qty: l.qty })), itemsTotal, custom: customAmount, ship };
+  // Đơn đang sửa giữ khuyến mãi cũ dù đã hết giờ
+  const keptId = order?.promo_id ?? null;
+  const usable = (p: Promo) => p.id === keptId || promoState(p, now) === 'running';
+  const choices = promos.filter(usable);
+  let applied: { id: number; name: string; kind: Promo['kind']; amount: number } | null = null;
+  let promoNote = '';
+  if (d.promo === 'auto') {
+    const b = bestPromo(promos, promoCart, now);
+    if (b) applied = { id: b.promo.id, name: b.promo.name, kind: b.promo.kind, amount: b.amount };
+  } else if (d.promo !== null) {
+    const p = promos.find((x) => x.id === d.promo);
+    if (p && usable(p)) {
+      const r = promoAmount(p, promoCart);
+      if (r.amount) applied = { id: p.id, name: p.name, kind: p.kind, amount: r.amount };
+      else promoNote = r.reason;
+    } else if (order && d.promo === keptId && promoData && !p) {
+      // Khuyến mãi đã bị xoá: máy chủ giữ số tiền cũ
+      applied = { id: keptId, name: order.promo_name, kind: order.promo_kind || 'amount', amount: order.promo_amount };
+    } else if (p) promoNote = `Khuyến mãi ${PROMO_STATE_LABEL[promoState(p, now)].toLocaleLowerCase('vi')}.`;
+  }
+  const promoOff = applied?.amount ?? 0;
+  const shipCharged = applied?.kind === 'free_ship' ? Math.max(0, ship - promoOff) : ship;
+  const allOff = discount + (applied && applied.kind !== 'free_ship' ? promoOff : 0);
+  const total = orderTotal(itemsTotal, customAmount, shipCharged, allOff);
   const known = customers.data?.find((c) => c.name.trim().toLocaleLowerCase('vi') === d.name.trim().toLocaleLowerCase('vi'));
 
   const change = (m: Omit<DraftLine, 'qty'>, delta: number) => {
@@ -109,9 +136,12 @@ export function OrderForm({ order }: { order?: Order }) {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!d.lines.length && !customAmount) return notify('Hãy chọn món hoặc nhập tiền món ngoài thực đơn.', 'err');
-    if (discount > (customAmount || itemsTotal) + ship) return notify('Giảm giá không được lớn hơn tiền đơn.', 'err');
+    if (allOff > (customAmount || itemsTotal) + shipCharged) return notify('Giảm giá không được lớn hơn tiền đơn.', 'err');
+    if (promoNote) return notify(`Không áp được khuyến mãi: ${promoNote} Hãy chọn lại.`, 'err');
     const json = {
       name: d.name, phone: d.phone, address: d.address, custom: customAmount, customNote: d.note, ship, discount, earn: d.earn,
+      // Chưa tải xong danh sách khuyến mãi: giữ lựa chọn, máy chủ tự kiểm tra
+      promoId: applied?.id ?? (!promoData && typeof d.promo === 'number' ? d.promo : null),
       items: d.lines.map((l) => ({ menuId: l.menuId, itemId: l.itemId, qty: l.qty, size: l.size })),
     };
     setBusy(true);
@@ -121,10 +151,11 @@ export function OrderForm({ order }: { order?: Order }) {
         notify('Đã lưu thay đổi.', 'love');
         return router.push('/orders' + (['new', 'cooking', 'shipping'].includes(order.status) ? '' : '?filter=all'));
       }
-      const r = await api<{ id: number; total: number; earned: Earned | null }>('/api/orders', { method: 'POST', json });
-      let msg = 'Chưa cộng điểm.';
+      const r = await api<{ id: number; total: number; earned: Earned | null; promo: { name: string; amount: number } | null }>('/api/orders', { method: 'POST', json });
+      let msg = r.promo ? `Đã áp "${r.promo.name}" (−${money(r.promo.amount)}). ` : '';
+      msg += 'Chưa cộng điểm.';
       if (r.earned) {
-        msg = r.earned.created ? 'Đã tạo khách mới và cộng điểm.' : 'Đã cộng điểm.';
+        msg = (r.promo ? `Đã áp "${r.promo.name}" (−${money(r.promo.amount)}). ` : '') + (r.earned.created ? 'Đã tạo khách mới và cộng điểm.' : 'Đã cộng điểm.');
         if (r.earned.pending) msg += ` Khách đủ điều kiện đổi ${r.earned.pending} lượt quà!`;
       }
       notify('Đã lưu đơn ' + money(r.total), 'love');
@@ -288,12 +319,32 @@ export function OrderForm({ order }: { order?: Order }) {
               <span><b>Cộng vào sổ tích điểm</b><span className="hint">Cộng cho khách trùng tên, chưa có thì tự tạo khách mới.</span></span>
             </label>}
 
+            {(choices.length > 0 || d.promo !== 'auto') && (
+              <div className="promo-pick">
+                <label htmlFor="orderPromo"><Icon name="tag" size={15} />Khuyến mãi</label>
+                <select id="orderPromo" className="input" value={d.promo === null ? 'none' : String(d.promo)}
+                  onChange={(e) => { const v = e.target.value; set({ promo: v === 'auto' ? 'auto' : v === 'none' ? null : Number(v) }); }}>
+                  <option value="auto">Tự chọn ưu đãi tốt nhất</option>
+                  <option value="none">Không áp khuyến mãi</option>
+                  {choices.map((p) => {
+                    const r = promoAmount(p, promoCart);
+                    return <option key={p.id} value={p.id}>{p.name}{r.amount ? ` · −${money(r.amount)}` : ' · chưa đủ điều kiện'}</option>;
+                  })}
+                  {typeof d.promo === 'number' && !choices.some((p) => p.id === d.promo) && <option value={d.promo}>{order?.promo_name || 'Khuyến mãi đã dừng'}</option>}
+                </select>
+                {promoNote ? <span className="hint" style={{ color: 'var(--red-text)' }}>{promoNote}</span>
+                  : applied ? <span className="hint">Đang áp <b>{applied.name}</b>{d.promo === 'auto' && ' (tự động)'}</span>
+                  : d.promo === 'auto' && <span className="hint">Chưa có khuyến mãi nào hợp với đơn này.</span>}
+              </div>
+            )}
+
             <div className="cart-foot">
               <div className="total-box">
                 {customAmount > 0 && itemsTotal > 0 && <div className="total-row"><span>Tiền món trong giỏ (không tính)</span><span>{money(itemsTotal)}</span></div>}
-                {(ship > 0 || discount > 0) && !(customAmount > 0 && itemsTotal > 0) && <div className="total-row"><span>{customAmount ? 'Tiền nhập tay' : 'Tiền món'}</span><span>{money(customAmount || itemsTotal)}</span></div>}
+                {(ship > 0 || discount > 0 || promoOff > 0) && !(customAmount > 0 && itemsTotal > 0) && <div className="total-row"><span>{customAmount ? 'Tiền nhập tay' : 'Tiền món'}</span><span>{money(customAmount || itemsTotal)}</span></div>}
                 {ship > 0 && <div className="total-row"><span>Phí ship</span><span>{money(ship)}</span></div>}
                 {discount > 0 && <div className="total-row"><span>Giảm giá</span><span>−{money(discount)}</span></div>}
+                {applied && <div className="total-row promo"><span>{applied.name}</span><span>−{money(promoOff)}</span></div>}
                 <div className="total-final"><span>Tổng đơn</span><span><CountUp value={total} format={money} /></span></div>
               </div>
               <button className="btn primary full big" type="submit" disabled={busy}>{busy ? 'Đang lưu…' : order ? 'Lưu thay đổi' : 'Lưu đơn'}</button>
@@ -302,8 +353,7 @@ export function OrderForm({ order }: { order?: Order }) {
         )}
       </form>
 
-      {voice && menu.data && <VoiceOrder menuNames={menu.data.map((m) => m.name)} onClose={() => setVoice(false)} onDone={(t) => {
-        const { message: msg, warnings } = readSpeech(t, menu.data!.map((m) => m.name));
+      {voice && menu.data && <VoiceOrder menu={menu.data} onClose={() => setVoice(false)} onDone={(msg, warnings) => {
         setMessage(msg);
         readMessage(msg, warnings);
       }} />}

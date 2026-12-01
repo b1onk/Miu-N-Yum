@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import type { Order } from '@/lib/types';
-import { ACTIVE, STATUS_LABEL, nextStep, orderCode, prevStep, type OrderStatus } from '@/lib/order-status';
+import { ACTIVE, STATUS_LABEL, nextStep, orderCode, orderParts, prevStep, type OrderStatus } from '@/lib/order-status';
 import { withSize } from '@/lib/sizes';
 import { Icon } from '@/components/icons';
 import { Empty, FilterChips, MoreMenu, api, dateVi, money, todayIso, useApi, useMounted, useOpenParams, useUi } from '@/components/ui';
@@ -213,7 +213,7 @@ function OrderList({ url, q, filter, notify, confirm, router, onData }: {
               const back = prevStep(o);
               const busy = busyId === o.id;
               const when = (filter === 'active' && o.created_at.slice(0, 10) !== todayIso() ? dateVi(o.created_at) + ' ' : '') + o.created_at.slice(11, 16);
-              const reducer = o.custom_amount > 0 || o.ship_fee > 0 || o.discount > 0;
+              const reducer = o.custom_amount > 0 || orderParts(o).ship > 0 || o.discount > 0;
               return (
                 <article className={'card order-card' + (o.status === 'cancelled' ? ' cancelled' : '')} key={o.id}>
                   <div className="order-top">
@@ -234,8 +234,9 @@ function OrderList({ url, q, filter, notify, confirm, router, onData }: {
                   <div className="order-items">
                     {o.items.map((l) => <div className="oi" key={l.id}><span>{withSize(l.name, l.size)} <span className="muted">× {l.qty}</span></span><span>{money(l.price * l.qty)}</span></div>)}
                     {o.custom_amount > 0 && <div className="oi"><span>Tiền nhập tay</span><span>{money(o.custom_amount)}</span></div>}
-                    {o.ship_fee > 0 && <div className="oi"><span>Phí ship</span><span>{money(o.ship_fee)}</span></div>}
-                    {o.discount > 0 && <div className="oi"><span>Giảm giá</span><span>−{money(o.discount)}</span></div>}
+                    {orderParts(o).ship > 0 && <div className="oi"><span>Phí ship</span><span>{money(orderParts(o).ship)}</span></div>}
+                    {orderParts(o).manual > 0 && <div className="oi"><span>Giảm giá</span><span>−{money(orderParts(o).manual)}</span></div>}
+                    {o.promo_amount > 0 && <div className="oi"><span>KM: {o.promo_name}</span><span>−{money(o.promo_amount)}</span></div>}
                     {reducer && o.custom_amount > 0 && o.items_total > 0 && <div className="muted">(Tiền món {money(o.items_total)} không tính vì đã nhập tay)</div>}
                     {o.custom_note && <div className="order-note">{o.custom_note}</div>}
                   </div>

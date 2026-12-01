@@ -34,5 +34,11 @@ export function findOrderCode(content: string): number | null {
 /** Tổng = (tiền custom nếu có, không thì tiền món) + ship − giảm giá. */
 export const orderTotal = (itemsTotal: number, custom: number, ship: number, discount: number) =>
   Math.max(0, (custom || itemsTotal) + ship - discount);
+/** Tách khuyến mãi khỏi đơn đã lưu: ship = phí ship gốc (trước khi miễn), manual = phần giảm tay. */
+export function orderParts(o: { ship_fee: number; discount: number; promo_kind?: string; promo_amount?: number }) {
+  const promo = Number(o.promo_amount) || 0;
+  const freeShip = o.promo_kind === 'free_ship' ? promo : 0;
+  return { ship: o.ship_fee + freeShip, manual: Math.max(0, o.discount - (o.promo_kind && !freeShip ? promo : 0)) };
+}
 /** Tiền được tích điểm: không tính phí ship. */
 export const pointsBase = (total: number, ship: number) => Math.max(0, total - ship);

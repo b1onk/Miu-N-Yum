@@ -1,18 +1,25 @@
 import 'server-only';
 import type { ResultSetHeader } from 'mysql2';
 import type { PoolConnection, RowDataPacket } from './db';
-import { ApiError, int, str } from './api';
+import { ApiError, MAX_ID, int, nowLocal, str } from './api';
 import { findOrderCode, orderTotal, pointsBase } from './order-status';
+import { PROMO_STATE_LABEL, isPromoKind, promoAmount, promoState, type PromoCart, type PromoKind } from './promotions';
+import { rowToPromo } from './promotions-db';
 import { applyRewards, revertRewards } from './rewards';
 import { isSize, sizePrice, type Size, type SizedPrice } from './sizes';
 import { THRESHOLD } from './types';
 
 /* ---------- Đọc nội dung đơn gửi lên ---------- */
 export interface OrderLine { menuId: number | null; name: string; price: number; qty: number; size: Size }
+export interface AppliedPromo { id: number; name: string; kind: PromoKind; amount: number }
+/** ship: phí ship khách trả (miễn ship thì 0) · discount: giảm tay + khuyến mãi. */
 export interface OrderInput {
   name: string; phone: string; address: string; customNote: string;
   custom: number; ship: number; discount: number; lines: OrderLine[]; itemsTotal: number; total: number;
+  promo: AppliedPromo | null;
 }
+/** Giá trị cột promo_id, promo_name, promo_kind, promo_amount. */
+export const promoCols = (p: AppliedPromo | null) => (p ? [p.id, p.name, p.kind, p.amount] : [null, '', '', 0]);
 
 /** Giá lấy từ thực đơn trong DB, không tin giá trình duyệt gửi lên. Khi sửa đơn (orderId), món cũ giữ nguyên giá đã bán. */
 export async function readOrder(conn: PoolConnection, body: Record<string, unknown>, orderId?: number): Promise<OrderInput> {
@@ -49,8 +56,41 @@ export async function readOrder(conn: PoolConnection, body: Record<string, unkno
   }
   if (!lines.length && !custom) throw new ApiError(400, 'Hãy chọn món hoặc nhập thành tiền custom.');
   const itemsTotal = lines.reduce((s, l) => s + l.price * l.qty, 0);
-  if (discount > (custom || itemsTotal) + ship) throw new ApiError(400, 'Giảm giá không được lớn hơn tiền đơn.');
-  return { name, phone, address, customNote, custom, ship, discount, lines, itemsTotal, total: orderTotal(itemsTotal, custom, ship, discount) };
+  const promo = await readPromoChoice(conn, body.promoId, { lines, itemsTotal, custom, ship }, orderId);
+  // Miễn ship: khách không trả ship nên ship_fee = 0; giảm % / tiền: cộng vào giảm giá
+  const shipCharged = promo?.kind === 'free_ship' ? 0 : ship;
+  const allOff = discount + (promo && promo.kind !== 'free_ship' ? promo.amount : 0);
+  if (allOff > (custom || itemsTotal) + shipCharged) throw new ApiError(400, 'Giảm giá không được lớn hơn tiền đơn.');
+  return {
+    name, phone, address, customNote, custom, ship: shipCharged, discount: allOff, lines, itemsTotal, promo,
+    total: orderTotal(itemsTotal, custom, shipCharged, allOff),
+  };
+}
+
+/** Khuyến mãi khách được hưởng. Đơn mới: phải đang chạy. Sửa đơn: giữ khuyến mãi cũ dù đã hết giờ, chỉ tính lại tiền. */
+async function readPromoChoice(conn: PoolConnection, raw: unknown, cart: PromoCart, orderId?: number): Promise<AppliedPromo | null> {
+  if (raw == null || raw === '' || raw === 0) return null;
+  const id = int(raw, 'Khuyến mãi', { min: 1, max: MAX_ID });
+  const [[old]] = orderId
+    ? await conn.query<RowDataPacket[]>('SELECT promo_id, promo_name, promo_kind, promo_amount FROM orders WHERE id = ?', [orderId])
+    : [[undefined]];
+  const kept = old && Number(old.promo_id) === id;
+  const [[row]] = await conn.query<RowDataPacket[]>('SELECT * FROM promotions WHERE id = ?', [id]);
+  if (!row) {
+    if (!kept) throw new ApiError(400, 'Khuyến mãi không còn nữa.');
+    // Khuyến mãi đã bị xoá: giữ số tiền giảm cũ, không vượt tiền đơn
+    const kind = isPromoKind(old.promo_kind) ? old.promo_kind : 'amount';
+    const cap = kind === 'free_ship' ? cart.ship : cart.custom || cart.itemsTotal;
+    return { id, name: String(old.promo_name), kind, amount: Math.min(Number(old.promo_amount), cap) };
+  }
+  const p = rowToPromo(row);
+  if (!kept) {
+    const state = promoState(p, nowLocal());
+    if (state !== 'running') throw new ApiError(400, `Khuyến mãi "${p.name}" ${PROMO_STATE_LABEL[state].toLocaleLowerCase('vi')}, hãy chọn lại.`);
+  }
+  const { amount, reason } = promoAmount(p, cart);
+  if (!amount) throw new ApiError(400, `Không áp được "${p.name}": ${reason}`);
+  return { id, name: p.name, kind: p.kind, amount };
 }
 
 export async function insertLines(conn: PoolConnection, orderId: number, lines: OrderLine[]) {

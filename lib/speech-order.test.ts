@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseOrderMessage } from './parse-order';
-import { readSpeech, speechToMessage } from './speech-order';
+import { mergeSpeech, readSpeech, speechToMessage } from './speech-order';
 
 const MENU = [
   { id: 1, name: 'Gà cá mix đặc biệt', price: 45000, price_small: 35000, price_large: 60000 },
@@ -71,4 +71,50 @@ test('chia size trong câu, số lượng nói sau món', () => {
   assert.deepEqual(say('tên Lan ba hộp gà cá mix đặc biệt một vừa hai to').lines.map((l) => [l.menuId, l.qty, l.size]), [[1, 1, 'vua'], [1, 2, 'to']]);
   assert.equal(say('tên Lan ba hộp gà cá mix đặc biệt một vừa hai to').name, 'Lan');
   assert.deepEqual(say('gà cá mix hai hộp pate cá hồi một hộp').lines.map((l) => [l.menuId, l.qty]), [[2, 2], [3, 1]]);
+});
+
+/* ---------- Nói tự nhiên, không dùng từ khoá ---------- */
+const info = (s: string) => {
+  const r = say(s);
+  return { name: r.name, phone: r.phone, address: r.address, items: r.lines.map((l) => `${l.qty} ${l.name}${l.size ? ' ' + l.size : ''}`), unknown: r.unknown, notes: r.notes };
+};
+
+test('tự nhiên: tên, ở, món, số', () => {
+  assert.deepEqual(info('chị Lan ở 25 Hải Phòng lấy 2 hộp gà cá mix vừa số 0905 123 456'),
+    { name: 'chị Lan', phone: '0905123456', address: '25 Hải Phòng', items: ['2 Gà cá mix vua'], unknown: [], notes: [] });
+});
+
+test('tự nhiên: món trước, giao tới, cho ai', () => {
+  assert.deepEqual(info('2 hộp gà cá mix đặc biệt giao tới 12/3 Lê Lợi cho anh Bình 0905123456'),
+    { name: 'anh Bình', phone: '0905123456', address: '12/3 Lê Lợi', items: ['2 Gà cá mix đặc biệt'], unknown: [], notes: [] });
+});
+
+test('tự nhiên: tên đường có chữ giống số', () => {
+  assert.deepEqual(info('Bình 0905123456 nhà 40 Nguyễn Văn Linh 3 phần pate cá hồi to'),
+    { name: 'Bình', phone: '0905123456', address: '40 Nguyễn Văn Linh', items: ['3 Pate cá hồi to'], unknown: [], notes: [] });
+  assert.equal(info('Hoa đường Hai Bà Trưng gà cá mix đặc biệt hai hộp size to').address, 'đường Hai Bà Trưng');
+});
+
+test('tự nhiên: quận, ghi chú, tên ở cuối', () => {
+  assert.deepEqual(info('cho em 2 gà cá mix với 1 pate cá hồi giao Hải Châu Đà Nẵng tên Minh'),
+    { name: 'Minh', phone: '', address: 'Hải Châu Đà Nẵng', items: ['2 Gà cá mix', '1 Pate cá hồi'], unknown: [], notes: [] });
+  assert.deepEqual(info('2 hộp gà cá mix ít cay giao lúc 5 giờ chiều cho Lan'),
+    { name: 'Lan', phone: '', address: '', items: ['2 Gà cá mix'], unknown: [], notes: ['ít cay giao lúc 5 giờ chiều'] });
+});
+
+test('tự nhiên: kiệt, phường, món ngoài thực đơn, SĐT đọc bằng chữ', () => {
+  assert.deepEqual(info('anh Tuấn kiệt 12 Hải Phòng phường Thạch Thang hai hộp bánh flan một hộp pate cá hồi không chín không năm một hai ba bốn năm sáu'),
+    { name: 'anh Tuấn', phone: '0905123456', address: 'kiệt 12 Hải Phòng phường Thạch Thang', items: ['1 Pate cá hồi'], unknown: ['2 hộp bánh flan'], notes: [] });
+});
+
+test('tự nhiên: nói như nhắn tin', () => {
+  assert.deepEqual(info('em đặt giúp chị 1 gà cá mix nhé, chị tên Mai, nhà ở 7 Lý Thái Tổ, sđt 0935 222 333, chiều mai giao nha'),
+    { name: 'Mai', phone: '0935222333', address: '7 Lý Thái Tổ', items: ['1 Gà cá mix'], unknown: [], notes: ['chiều mai giao'] });
+});
+
+test('nói riêng từng ô thay phần nghe sai', () => {
+  const m = mergeSpeech('chị Lan ở 25 Hải Phòng lấy 2 hộp gà cá mix số 0905 123 456', { address: 'hai mươi bảy Trần Phú', phone: 'không chín ba năm hai hai hai ba ba ba' }, names);
+  const r = parseOrderMessage(m.message, MENU);
+  assert.deepEqual([r.name, r.address, r.phone], ['chị Lan', '27 Trần Phú', '0935222333']);
+  assert.deepEqual(r.lines.map((l) => [l.menuId, l.qty]), [[2, 2]]);
 });

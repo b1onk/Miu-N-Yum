@@ -1,7 +1,7 @@
 import 'server-only';
 import { query, type RowDataPacket } from './db';
 import { nowLocal } from './api';
-import type { Analytics, DishStat, Feedback, IngredientUsage, PeriodTotals } from './types';
+import type { Analytics, DeepAnalytics, DishStat, Feedback, IngredientUsage, PeriodTotals } from './types';
 
 const num = (v: unknown) => Number(v) || 0;
 const round = (n: number, d = 1) => Math.round(n * 10 ** d) / 10 ** d;
@@ -202,7 +202,7 @@ async function dishStats(from: string, to: string, prev: ItemRow[], book: CostBo
 
 /* ---------- Toàn bộ phân tích ---------- */
 export async function analytics(
-  from: string, to: string, opts: { charts?: boolean; prev?: { from: string; to: string } } = {},
+  from: string, to: string, opts: { charts?: boolean; deep?: boolean; prev?: { from: string; to: string } } = {},
 ): Promise<Analytics> {
   MissingTables.hit = false;
   const charts = opts.charts ?? true;
@@ -221,7 +221,7 @@ export async function analytics(
   ]);
 
   const range = [from, to];
-  const [weekdayRows, hourRows, fbDist, fbRecent, imports] = await Promise.all([
+  const [weekdayRows, hourRows, fbDist, fbRecent, imports, deep] = await Promise.all([
     query<RowDataPacket>(
       `SELECT DAYOFWEEK(created_at) - 1 AS d, COUNT(*) AS orders, SUM(total) AS revenue
          FROM orders WHERE status <> 'cancelled' AND created_at >= ? AND created_at < ${END} GROUP BY d`, range),
@@ -237,6 +237,7 @@ export async function analytics(
       [] as RowDataPacket[]),
     query<RowDataPacket>(
       `SELECT ingredient_id, SUM(quantity) AS qty FROM stock_imports WHERE imported_at BETWEEN ? AND ? GROUP BY ingredient_id`, range),
+    opts.deep ? deepAnalytics(from, to, prev) : Promise.resolve(undefined),
   ]);
 
   const wd = new Map(weekdayRows.map((r) => [num(r.d), r]));
@@ -275,7 +276,88 @@ export async function analytics(
         .sort((a, b) => a.avg - b.avg),
     },
     usage,
+    deep,
     missing_tables: MissingTables.hit,
+  };
+}
+
+/* ---------- Phân tích chuyên sâu (trang Báo cáo) ---------- */
+const BUCKETS: [string, number][] = [['< 50k', 50_000], ['50–100k', 100_000], ['100–200k', 200_000], ['200–500k', 500_000], ['≥ 500k', Infinity]];
+
+async function deepAnalytics(from: string, to: string, prev: { from: string; to: string }): Promise<DeepAnalytics> {
+  const end = endAt(to);
+  const range = [from, end];
+  const [[o], [c], totals, custs, [lost], pairs] = await Promise.all([
+    query<RowDataPacket>(
+      `SELECT COALESCE(SUM(CASE WHEN custom_amount = 0 THEN items_total ELSE 0 END), 0) AS items_total,
+              COALESCE(SUM(custom_amount), 0) AS custom_amount, COALESCE(SUM(ship_fee), 0) AS ship_fee,
+              COALESCE(SUM(discount), 0) AS discount, COALESCE(SUM(discount > 0), 0) AS discount_orders,
+              COALESCE(SUM(address <> ''), 0) AS delivery_orders, COALESCE(SUM(address = ''), 0) AS pickup_orders,
+              COALESCE(SUM(CASE WHEN paid_at IS NOT NULL AND paid_method = 'cash' THEN paid_amount ELSE 0 END), 0) AS paid_cash,
+              COALESCE(SUM(CASE WHEN paid_at IS NOT NULL AND paid_method = 'bank' THEN paid_amount ELSE 0 END), 0) AS paid_bank,
+              COALESCE(SUM(paid_at IS NULL), 0) AS unpaid_orders,
+              COALESCE(SUM(CASE WHEN paid_at IS NULL THEN total ELSE 0 END), 0) AS unpaid_value
+         FROM orders WHERE status <> 'cancelled' AND created_at >= ? AND created_at < ?`, range),
+    query<RowDataPacket>(
+      `SELECT COUNT(*) AS n, COALESCE(SUM(total), 0) AS value FROM orders
+        WHERE status = 'cancelled' AND created_at >= ? AND created_at < ?`, range),
+    query<RowDataPacket>(
+      `SELECT total FROM orders WHERE status <> 'cancelled' AND created_at >= ? AND created_at < ?`, range),
+    query<RowDataPacket>(
+      `SELECT o.customer_name AS name, COUNT(*) AS orders, SUM(o.total) AS revenue, MAX(o.created_at) AS last_at, f.first_at
+         FROM orders o
+         JOIN (SELECT customer_name, MIN(created_at) AS first_at FROM orders WHERE status <> 'cancelled' GROUP BY customer_name) f
+           ON f.customer_name = o.customer_name
+        WHERE o.status <> 'cancelled' AND o.created_at >= ? AND o.created_at < ?
+        GROUP BY o.customer_name, f.first_at
+        ORDER BY revenue DESC`, range),
+    query<RowDataPacket>(
+      `SELECT COUNT(DISTINCT p.customer_name) AS n FROM orders p
+        WHERE p.status <> 'cancelled' AND p.created_at >= ? AND p.created_at < ?
+          AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.status <> 'cancelled' AND o.customer_name = p.customer_name
+                            AND o.created_at >= ? AND o.created_at < ?)`, [prev.from, endAt(prev.to), from, end]),
+    query<RowDataPacket>(
+      `SELECT a.name AS a, b.name AS b, COUNT(DISTINCT a.order_id) AS n
+         FROM order_items a
+         JOIN order_items b ON b.order_id = a.order_id AND a.name < b.name
+         JOIN orders o ON o.id = a.order_id AND o.status <> 'cancelled'
+        WHERE o.created_at >= ? AND o.created_at < ?
+        GROUP BY a.name, b.name HAVING n >= 2
+        ORDER BY n DESC LIMIT 8`, range),
+  ]);
+
+  const buckets = BUCKETS.map(([label]) => ({ label, orders: 0, revenue: 0 }));
+  for (const r of totals) {
+    const t = num(r.total);
+    const i = BUCKETS.findIndex(([, max]) => t < max);
+    buckets[i].orders += 1;
+    buckets[i].revenue += t;
+  }
+
+  // dateStrings: true → so sánh chuỗi 'YYYY-MM-DD…' là đủ
+  const isNew = (r: RowDataPacket) => String(r.first_at).slice(0, 10) >= from;
+  let newCustomers = 0, newRevenue = 0, returningRevenue = 0, oneTime = 0;
+  for (const r of custs) {
+    if (isNew(r)) { newCustomers++; newRevenue += num(r.revenue); } else returningRevenue += num(r.revenue);
+    if (num(r.orders) === 1) oneTime++;
+  }
+
+  return {
+    orders: {
+      items_total: num(o.items_total), custom_amount: num(o.custom_amount), ship_fee: num(o.ship_fee), discount: num(o.discount),
+      discount_orders: num(o.discount_orders), delivery_orders: num(o.delivery_orders), pickup_orders: num(o.pickup_orders),
+      cancelled: num(c.n), cancelled_value: num(c.value),
+      paid_cash: num(o.paid_cash), paid_bank: num(o.paid_bank), unpaid_orders: num(o.unpaid_orders), unpaid_value: num(o.unpaid_value),
+      buckets,
+    },
+    customers: {
+      new_customers: newCustomers, new_revenue: newRevenue, returning_revenue: returningRevenue,
+      one_time: oneTime, lost: num(lost.n),
+      top: custs.filter((r) => String(r.name).trim()).slice(0, 8).map((r) => ({
+        name: r.name, orders: num(r.orders), revenue: num(r.revenue), last_at: String(r.last_at), is_new: isNew(r),
+      })),
+    },
+    pairs: pairs.map((r) => ({ a: r.a, b: r.b, orders: num(r.n) })),
   };
 }
 

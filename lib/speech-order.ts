@@ -39,14 +39,17 @@ function value(words: string[]): number {
 function numbers(words: string[], starts: Set<string>): string[] {
   const out: string[] = [];
   const low = (k: number) => words[k]?.toLocaleLowerCase('vi') ?? '';
+  // Viết hoa giữa câu là tên riêng ("Nguyễn Văn Linh", "Ba Đình"), không phải số
+  const num = (k: number) => isNumWord(low(k)) && !(k > 0 && /^\p{Lu}/u.test(words[k]));
   for (let i = 0; i < words.length;) {
-    if (!isNumWord(low(i))) { out.push(words[i++]); continue; }
+    if (!num(i)) { out.push(words[i++]); continue; }
     let j = i;
-    while (j < words.length && isNumWord(low(j))) j++;
+    while (j < words.length && num(j)) j++;
     const run = words.slice(i, j).map((_, k) => low(i + k));
     const next = bare(low(j));
     const counted = UNITS.has(next) || starts.has(next);
-    if (run.some((w) => JOIN.has(w))) out.push(String(value(run)));
+    if (!run.some((w) => w in DIGIT || w === 'mười')) out.push(...words.slice(i, j)); // "linh", "lẻ" đứng riêng
+    else if (run.some((w) => JOIN.has(w))) out.push(String(value(run)));
     else if (run.length >= 3) out.push(run.map((w) => DIGIT[w]).join('')); // đọc từng số: SĐT, số nhà
     // "hai hộp", "một gà cá"; nói lặp "hai hai hộp" = 2 hộp
     else if (counted && run[0] !== 'không' && (run.length === 1 || run[0] === run[1])) out.push(String(DIGIT[run[0]]));
@@ -136,7 +139,8 @@ interface Snap { end: number; exact: number; cost: number }
 function snapAt(fw: string[], i: number, toks: string[]): Snap | null {
   let j = i, exact = 0, cost = 0, skipped = false;
   for (const t of toks) {
-    const two = fw[j] && fw[j + 1] ? fw[j] + fw[j + 1] : '';
+    if (/\d/.test(fw[j] ?? '') && fw[j] !== t) return null; // số lượng không phải một phần tên món
+    const two = fw[j] && fw[j + 1] && !/\d/.test(fw[j + 1]) ? fw[j] + fw[j + 1] : '';
     if (fw[j] === t) { exact++; j++; }
     else if (two === t) { exact++; j += 2; } // "pa tê" → "pate"
     else if (fw[j] && near(fw[j], t)) { cost++; j++; }
@@ -216,6 +220,127 @@ function phoneLine(rest: string, warnings: string[]): [string, string] {
   return [digits, words.slice(k).join(' ')];
 }
 
+/* ---------- Nói tự nhiên (không nói từ khoá): phân loại từng cụm ---------- */
+// Khách hay nói liền: "chị Lan ở 25 Hải Phòng lấy 2 hộp gà cá mix vừa, số 0905…".
+// Cách làm: đánh dấu chữ nào thuộc món (số lượng, đơn vị, tên món, size), chữ nào là SĐT,
+// phần còn lại tách thành cụm rồi đoán là tên / địa chỉ / ghi chú theo dấu hiệu trong cụm.
+const TITLE = /^(?:anh|chị|em|cô|chú|bác|ông|bà|bạn|cháu|bé|dì|cậu|mợ|thím|thầy|chế|a|c)$/iu;
+const UNIT_W = /^(?:hộp|hộ|phần|suất|cái|con|túi|gói|hũ|lon|tô|chén|khay|bịch|set|combo|ly|chai|xuất)$/iu;
+const SIZE_W = /^(?:nhỏ|bé|vừa|to|lớn|bự|s|m|l)$/iu;
+const MONEY_W = /^(?:nghìn|ngàn|k|đồng|triệu|tr|đ)$/iu;
+const LINK_W = /^(?:và|với|thêm|mỗi|nữa|luôn|rồi|cộng)$/iu;
+// Sau các chữ này, số vẫn thuộc cùng cụm (số nhà, giờ giao)
+const KEEP_NUM = /^(?:số|nhà|kiệt|hẻm|ngõ|ngách|lô|tổ|block|tầng|phòng|căn|đường|phường|quận|ấp|thôn|xóm|khu|ở|tại|tới|đến|về|vào|lúc|khoảng|tầm|trước|sau|chung|cư)$/iu;
+const ADDR_RE = /(?<!\p{L})(?:đường|phường|quận|huyện|xã|thôn|ấp|xóm|khu|kiệt|hẻm|ngõ|ngách|chung cư|toà|tòa|tầng|block|lô|thành phố|tp|thị trấn|thị xã|tỉnh|kđt|kdc|chợ|ngã (?:ba|tư|năm|sáu)|đối diện|gần|cạnh|công ty|văn phòng|cổng|số nhà|trường|bệnh viện|khách sạn|hải châu|thanh khê|sơn trà|liên chiểu|cẩm lệ|ngũ hành sơn|hoà vang|hòa vang|đà nẵng|hà nội|sài gòn|hcm|hồ chí minh|thủ đức|bình thạnh|gò vấp|tân bình)(?!\p{L})/iu;
+const ADDR_START = new RegExp('^' + ADDR_RE.source, 'iu');
+const ADDR_CUE = /^(?:(?:giao|ship|gửi|mang|đem|chở)(?:\s+hàng)?\s+(?:tới|đến|về|qua|ra|lên|vô|vào|ở|tại)|nhà\s+ở|nhà(?=\s+\d)|ở|tại|tới|đến)(?:\s+|$)/iu;
+const NAME_CUE = /^(?:(?:giao|gửi|ship|đưa|chuyển)\s+cho|cho|của|khách|là)\s+/iu;
+const NOTE_RE = /^(?:ít|nhiều|không\s+(?:bỏ|lấy|cho|cay|hành|rau|đá|đường|ớt|tiêu|nước|muối|mì)|đừng|bỏ\s+riêng|để\s+riêng|riêng|cay|giao\s+(?:lúc|trước|sau|vào|buổi|chiều|sáng|tối|trưa|nhanh|gấp|liền|sớm)|lúc|chiều|sáng|tối|trưa|(?:ngày|sáng|chiều|tối)\s+mai|mai\s+giao|hôm\s+nay|gấp|nhanh|sớm|thêm\s+(?!\d)\S)/iu;
+const isDigit = (w: string) => /^\d/.test(w);
+const isCap = (w: string) => /^\p{Lu}/u.test(w);
+
+type Ctx = { name: boolean; address: boolean; first: boolean };
+
+/** Đánh dấu chữ thuộc phần món. Tên món đã được đưa về đúng tên trong thực đơn ở bước sửa tên món. */
+function itemMask(w: string[], menuToks: string[][]): boolean[] {
+  const n = w.length, item = Array<boolean>(n).fill(false), menuAt = new Set<number>();
+  const b = w.map(bare);
+  for (let i = 0; i < n;) {
+    const m = menuToks.find((t) => t.every((x, k) => b[i + k] === x));
+    if (!m) { i++; continue; }
+    menuAt.add(i);
+    for (let k = 0; k < m.length; k++) item[i + k] = true;
+    i += m.length;
+  }
+  const stop = (k: number) => k >= n || item[k] || isDigit(w[k]) || TITLE.test(w[k]) || KEEP_NUM.test(w[k]) || ADDR_RE.test(w[k]) || NOTE_RE.test(w.slice(k).join(' '));
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < n; i++) {
+      const next = w[i + 1] ?? '';
+      if (/^\d{1,2}$/.test(w[i])) {
+        if (UNIT_W.test(next)) {
+          item[i] = item[i + 1] = true;
+          // Món ngoài thực đơn có đơn vị: "2 hộp bánh flan" → lấy thêm vài chữ sau đó
+          if (!item[i - 1] && !menuAt.has(i + 2)) for (let j = i + 2; j < i + 6 && !stop(j); j++) item[j] = true;
+        } else if (menuAt.has(i + 1)) item[i] = true;
+        else if (SIZE_W.test(next) && (item[i - 1] || item[i - 2])) item[i] = item[i + 1] = true; // "1 vừa 2 to"
+        else if (MONEY_W.test(next) && item[i - 1]) item[i] = item[i + 1] = true; // giá đọc kèm món
+      } else if (SIZE_W.test(w[i]) && item[i - 1]) item[i] = true;
+      else if (/^(?:size|cỡ|sai|sz)$/iu.test(w[i]) && SIZE_W.test(next)) item[i] = item[i + 1] = true;
+      else if (/^x$/i.test(w[i]) && isDigit(next) && item[i - 1]) item[i] = item[i + 1] = true;
+      else if (LINK_W.test(w[i]) && item[i - 1] && (item[i + 1] || isDigit(next))) item[i] = true;
+    }
+  }
+  return item;
+}
+
+/** Đánh dấu chữ thuộc SĐT: chuỗi số liền nhau đủ 9–11 chữ số (kể cả số đọc bằng chữ nghe sai dấu). */
+function phoneMask(w: string[], item: boolean[]): boolean[] {
+  const phone = Array<boolean>(w.length).fill(false);
+  const digitOf = (x: string) => (/^[\d.+()-]+$/.test(x) ? x.replace(/\D/g, '') : !/^\p{Lu}/u.test(x) && bare(x) in DIGIT_LOOSE ? String(DIGIT_LOOSE[bare(x)]) : null);
+  for (let i = 0; i < w.length; i++) {
+    if (item[i] || digitOf(w[i]) === null) continue;
+    let j = i, digits = '', real = false;
+    while (j < w.length && !item[j] && digitOf(w[j]) !== null && digits.length < 12) { digits += digitOf(w[j]); real ||= isDigit(w[j]); j++; }
+    if (real && digits.length >= 9 && digits.length <= 11) {
+      for (let k = i; k < j; k++) phone[k] = true;
+      if (/^(?:số|sđt|đt)$/iu.test(w[i - 1] ?? '')) phone[i - 1] = true; // "số 0905…"
+      i = j - 1;
+    }
+  }
+  return phone;
+}
+
+/** Cắt phần chữ tự do thành cụm: trước "ở / tại / giao tới", trước danh xưng ("chị Lan"), trước số nhà, trước ghi chú. */
+function splitFree(w: string[]): string[][] {
+  const startsName = (k: number): boolean =>
+    (TITLE.test(w[k]) && !!w[k + 1] && !isDigit(w[k + 1]) && !FILLER.test(w[k + 1]) && !UNIT_W.test(w[k + 1]))
+    || (/^(?:cho|của|khách)$/iu.test(w[k]) && !!w[k + 1] && (startsName(k + 1) || isCap(w[k + 1])))
+    || (/^(?:giao|gửi|ship|đưa|chuyển)$/iu.test(w[k]) && /^cho$/iu.test(w[k + 1] ?? '') && startsName(k + 1));
+  const chunks: string[][] = [];
+  let cur: string[] = [];
+  for (let k = 0; k < w.length; k++) {
+    const prev = w[k - 1] ?? '';
+    const rest = w.slice(k).join(' ');
+    const cut = k > 0 && (
+      (ADDR_CUE.test(rest) && !/^(?:giao|ship|gửi|mang|đem|chở|hàng|nhà|số)$/iu.test(prev))
+      || (startsName(k) && !/^(?:cho|của|khách|giao|gửi|ship|đưa|chuyển)$/iu.test(prev) && !TITLE.test(prev) && !(isCap(prev) && isCap(w[k])))
+      || (isDigit(w[k]) && !KEEP_NUM.test(prev) && !isDigit(prev) && !/^(?:giờ|h|g|phút|tiếng|rưỡi)$/iu.test(w[k + 1] ?? ''))
+      || (NOTE_RE.test(rest) && !NOTE_RE.test(cur.join(' ')) && !/^(?:không|giao)$/iu.test(prev))
+      // "anh Tuấn kiệt 12…", "Hoa đường Hai Bà Trưng": chữ chỉ địa điểm mở đầu phần địa chỉ
+      || (ADDR_START.test(rest) && !ADDR_RE.test(cur.join(' ')) && !cur.some(isDigit) && !ADDR_CUE.test(cur.join(' '))
+        && !/^(?:số|nhà|giao|ship|gửi|ở|tại|tới|đến|về)$/iu.test(prev)));
+    if (cut && cur.length) { chunks.push(cur); cur = []; }
+    cur.push(w[k]);
+  }
+  if (cur.length) chunks.push(cur);
+  return chunks;
+}
+
+/** Đoán 1 cụm là gì. force: cụm nằm sau từ khoá "địa chỉ" / "tên". */
+function classify(ch: string[], ctx: Ctx, force?: 'name' | 'address', first = true): { kind: 'name' | 'address' | 'note' | 'plain' | 'skip'; text: string } {
+  let t = ch.join(' ').replace(ITEM_END, '').trim();
+  if (!t || FILLER.test(t) || (CHATTER.test(t) && !/\d/.test(t))) return { kind: 'skip', text: '' };
+  const cue = t.match(NAME_CUE);
+  const afterCue = cue ? t.slice(cue[0].length) : '';
+  const nameLike = (s: string) => { const x = s.split(' '); return x.length <= 4 && !/\d/.test(s) && (TITLE.test(x[0]) ? x.length >= 2 : true); };
+  if (cue && afterCue && (TITLE.test(afterCue.split(' ')[0]) || isCap(afterCue)) && nameLike(afterCue)) return { kind: 'name', text: afterCue };
+  if (force === 'name' && nameLike(t)) return { kind: 'name', text: t };
+  if (ADDR_CUE.test(t)) return { kind: 'address', text: t.replace(ADDR_CUE, '').replace(/^nhà\s+/iu, '') || t };
+  if (TITLE.test(ch[0]) && ch.length >= 2 && nameLike(t)) return { kind: 'name', text: t };
+  if (NOTE_RE.test(t) && (force !== 'address' || !first)) return { kind: 'note', text: t };
+  const strip = t.replace(/^(?:giao|ship|gửi)\s+/iu, '');
+  if (force === 'address' || ADDR_RE.test(t)) return { kind: 'address', text: strip };
+  const no = /^(\d+)([a-z]?)(?:\/\d+[a-z]?)*$/iu.exec(ch[0]);
+  // Số nhà: số lớn, có "/", có chữ cái kèm (12a), hoặc tên đường viết hoa phía sau
+  if (no && ch.length >= 2 && (Number(no[1]) > 20 || ch[0].includes('/') || no[2] || ch.slice(1).some(isCap))) return { kind: 'address', text: t };
+  if (no) return { kind: 'plain', text: t }; // "2 bánh flan": để bộ đọc tin tự đoán
+  if (!ctx.name && ctx.first && nameLike(t)) return { kind: 'name', text: t };
+  if (ctx.name && !ctx.address && ch.some(isCap)) return { kind: 'address', text: strip }; // "Hải Phòng" sau tên
+  if (!ctx.name && nameLike(t) && ch.every(isCap)) return { kind: 'name', text: t };
+  if (!ctx.address && ch.filter(isCap).length >= 2) return { kind: 'address', text: strip };
+  return { kind: 'note', text: t };
+}
+
 export interface SpeechRead { message: string; warnings: string[] }
 
 /** Câu nói → tin nhắn nhiều dòng + cảnh báo. menuNames giúp nhận đúng tên món và "hai gà cá" là 2 phần. */
@@ -229,28 +354,61 @@ export function readSpeech(text: string, menuNames: string[] = []): SpeechRead {
   s = s.replace(/[ \t]+/g, ' ');
 
   const lines: string[] = [];
+  const menuToks = menuNames.map((n) => fold(n).split(/[^a-z0-9]+/).filter(Boolean)).filter((t) => t.length).sort((a, b) => b.length - a.length);
   // "3 hộp gà cá 1 vừa 2 to": phần chia size tách thành dòng riêng
   const pushItems = (line: string) => lines.push(...line.replace(/(?<=\p{L})\s+(?=\d{1,2}\s+(?:nhỏ|bé|vừa|to|lớn|bự)(?!\p{L}))/u, '\n').split('\n').flatMap((x) => x.split(!/^\d/.test(x) && QTY_LAST.test(x) ? QTY_AFTER : QTY)).map((x) => x.trim().replace(ITEM_END, '')).filter((x) => x && !FILLER.test(x)));
+  const ctx: Ctx = { name: false, address: false, first: true };
+  let addrAt = -1;
   let gotPhone = false;
+  const addPhone = (text: string) => {
+    const [no, rest] = phoneLine(text, warnings);
+    if (no && !gotPhone) { lines.push('SĐT: ' + no); gotPhone = true; ctx.first = false; }
+    return rest;
+  };
+  const put = (kind: string, text: string) => {
+    if (kind === 'skip' || !text) return;
+    if (kind === 'name') { if (!ctx.name) lines.push('Tên: ' + text); ctx.name = true; }
+    else if (kind === 'address') {
+      // Địa chỉ nói rời nhiều đoạn ("25 Hải Phòng … phường Thạch Thang") gộp làm một
+      if (addrAt >= 0) lines[addrAt] += ', ' + text; else { addrAt = lines.length; lines.push('Địa chỉ: ' + text); }
+      ctx.address = true;
+    } else if (kind === 'note') lines.push('Ghi chú: ' + text);
+    else lines.push(text);
+    ctx.first = false;
+  };
+
+  /** Đọc 1 đoạn câu: tách phần món, SĐT, rồi đoán từng cụm còn lại. */
+  const read = (text: string, force?: 'name' | 'address') => {
+    const w = text.split(/\s+/).filter(Boolean);
+    const item = itemMask(w, menuToks);
+    const phone = phoneMask(w, item);
+    for (let i = 0; i < w.length;) {
+      const kind = item[i] ? 'item' : phone[i] ? 'phone' : 'free';
+      let j = i;
+      while (j < w.length && (item[j] ? 'item' : phone[j] ? 'phone' : 'free') === kind) j++;
+      const part = w.slice(i, j);
+      if (kind === 'item') { pushItems(part.join(' ')); ctx.first = false; }
+      else if (kind === 'phone') { const rest = addPhone(part.join(' ')); if (rest) read(rest); }
+      else {
+        splitFree(part).forEach((ch, x) => {
+          const c = classify(ch, ctx, force, x === 0);
+          // Sau từ khoá "tên": chỉ cụm đầu là tên, phần sau đoán như thường
+          if (force === 'name' && c.kind === 'name') force = undefined;
+          put(c.kind, c.text);
+        });
+      }
+      i = j;
+    }
+  };
+
   for (let line of s.split('\n')) {
     line = line.replace(/^[\s,.;:]+|[\s,.;:]+$/g, '');
     if (!line || /^(?:SĐT|Địa chỉ|Tên|Ghi chú):?$/u.test(line) || FILLER.test(line) || (CHATTER.test(line) && !/\d/.test(line))) continue;
-    if (line.startsWith('SĐT:')) {
-      const [no, rest] = phoneLine(line.slice(4), warnings);
-      if (no && !gotPhone) { lines.push('SĐT: ' + no); gotPhone = true; }
-      if (rest) pushItems(rest);
-      continue;
-    }
-    if (line.startsWith('Tên:')) {
-      // Tên không có số: phần từ số đầu tiên trở đi là món ("tên Lan 2 hộp gà cá")
-      const m = line.match(/\s\d/);
-      const name = (m ? line.slice(0, m.index) : line).replace(ITEM_END, '');
-      if (name.length > 5) lines.push(name);
-      if (!m) continue;
-      line = line.slice(m.index! + 1);
-    }
-    if (LABELED.test(line) || MONEYLINE.test(line)) { lines.push(line.replace(ITEM_END, '')); continue; }
-    pushItems(line);
+    if (line.startsWith('SĐT:')) { const rest = addPhone(line.slice(4)); if (rest) read(rest); continue; }
+    if (line.startsWith('Tên:')) { read(line.slice(4).trim(), 'name'); continue; }
+    if (line.startsWith('Địa chỉ:')) { read(line.slice(8).trim(), 'address'); continue; }
+    if (LABELED.test(line) || MONEYLINE.test(line)) { lines.push(line.replace(ITEM_END, '')); ctx.first = false; continue; }
+    read(line);
   }
   return { message: lines.join('\n'), warnings };
 }
@@ -262,4 +420,30 @@ export function speechScore(text: string, menuNames: string[]): number {
   const vocab = new Set(['so', 'dien', 'thoai', 'dia', 'chi', 'ten', 'ship', 'size', 'hop', 'phan', 'vua', 'nho', 'to', 'lon', 'tong', 'giam', 'nghin', 'ngan',
     ...Object.keys(DIGIT).map(bare), ...menuNames.flatMap((n) => fold(n).split(/[^a-z0-9]+/))]);
   return text.split(/\s+/).reduce((n, w) => n + (/\d/.test(w) || vocab.has(bare(w)) ? 1 : 0), 0);
+}
+
+/* ---------- Nói riêng từng ô ---------- */
+export type SpeechField = 'name' | 'phone' | 'address' | 'note';
+const FIELD_SAY: Record<SpeechField, { key: string; prefix: string }> = {
+  name: { key: 'Tên:', prefix: 'tên' }, phone: { key: 'SĐT:', prefix: 'số điện thoại' },
+  address: { key: 'Địa chỉ:', prefix: 'địa chỉ' }, note: { key: 'Ghi chú:', prefix: 'ghi chú' },
+};
+
+/** Ghép câu nói chính + các phần nói riêng; phần nói riêng thay phần tương ứng trong câu chính. */
+export function mergeSpeech(main: string, parts: Partial<Record<SpeechField, string>>, menuNames: string[] = []): SpeechRead {
+  const r = readSpeech(main, menuNames);
+  const warnings = [...r.warnings];
+  let lines = r.message.split('\n').filter(Boolean);
+  const over: string[] = [];
+  for (const f of Object.keys(FIELD_SAY) as SpeechField[]) {
+    const said = parts[f]?.trim();
+    if (!said) continue;
+    const x = readSpeech(`${FIELD_SAY[f].prefix} ${said}`, menuNames);
+    const got = x.message.split('\n').find((l) => l.startsWith(FIELD_SAY[f].key));
+    if (!got) continue;
+    lines = lines.filter((l) => !l.startsWith(FIELD_SAY[f].key));
+    over.push(got);
+    warnings.push(...x.warnings);
+  }
+  return { message: [...over, ...lines].join('\n'), warnings };
 }

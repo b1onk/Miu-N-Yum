@@ -12,6 +12,8 @@ export interface Order {
   items_total: number; custom_amount: number; custom_note: string; ship_fee: number; discount: number; total: number;
   status: OrderStatus; paid_at: string | null; paid_method: '' | 'cash' | 'bank'; paid_amount: number;
   customer_id: number | null; points_added: number; created_at: string; items: OrderItem[];
+  /** Khuyến mãi đã áp. promo_amount nằm trong discount; miễn ship thì ship_fee đã về 0. */
+  promo_id: number | null; promo_name: string; promo_kind: '' | 'percent' | 'amount' | 'free_ship'; promo_amount: number;
   feedback?: { menu_item_id: number | null; item_name: string; rating: number; comment: string }[];
 }
 export interface Ingredient { id: number; name: string; unit: string; total_qty: number; total_cost: number;
@@ -73,7 +75,26 @@ export interface Analytics {
   trending: DishStat[]; declining: DishStat[];
   feedback: { distribution: number[]; recent: Feedback[]; by_dish: { name: string; avg: number; count: number }[] };
   usage: IngredientUsage[];
+  /** Số liệu chuyên sâu, chỉ trang Báo cáo mới tính (opts.deep). */
+  deep?: DeepAnalytics;
   missing_tables: boolean;
+}
+export interface DeepAnalytics {
+  orders: {
+    items_total: number; custom_amount: number; ship_fee: number; discount: number;
+    discount_orders: number; delivery_orders: number; pickup_orders: number;
+    cancelled: number; cancelled_value: number;
+    paid_cash: number; paid_bank: number; unpaid_orders: number; unpaid_value: number;
+    /** Phân bố giá trị đơn theo khoảng tiền */
+    buckets: { label: string; orders: number; revenue: number }[];
+  };
+  customers: {
+    new_customers: number; new_revenue: number; returning_revenue: number;
+    one_time: number; /** Khách kỳ trước có mua nhưng kỳ này chưa quay lại */ lost: number;
+    top: { name: string; orders: number; revenue: number; last_at: string; is_new: boolean }[];
+  };
+  /** Cặp món hay được mua cùng một đơn */
+  pairs: { a: string; b: string; orders: number }[];
 }
 
 export type AdviceLevel = 'good' | 'info' | 'warn' | 'bad';

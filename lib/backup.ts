@@ -4,6 +4,7 @@ import type { ResultSetHeader } from 'mysql2';
 import { ApiError, MAX_ID } from './api';
 import { isStatus, orderTotal } from './order-status';
 import { isSize } from './sizes';
+import { isPromoKind } from './promotions';
 import { query, transaction, type PoolConnection, type RowDataPacket } from './db';
 
 /* Sao lưu / khôi phục.
@@ -51,6 +52,7 @@ export async function exportData(conn?: PoolConnection) {
       itemsTotal: o.items_total, custom: o.custom_amount, customNote: o.custom_note, ship: o.ship_fee, discount: o.discount, total: o.total,
       status: o.status, paidAt: o.paid_at, paidMethod: o.paid_method, paidAmount: o.paid_amount,
       customerId: o.customer_id, pointsAdded: o.points_added,
+      promoId: o.promo_id, promoName: o.promo_name, promoKind: o.promo_kind, promoAmount: o.promo_amount,
     })),
     ingredients, imports, recipes, feedback, transfers,
   };
@@ -240,7 +242,8 @@ export async function restoreData(input: unknown, user: { uid: number; username:
       await deleteMissing(conn, 'orders', used);
       const lines: unknown[][] = [];
       const cols = ['customer_name', 'phone', 'address', 'items_total', 'custom_amount', 'custom_note', 'total',
-        'customer_id', 'points_added', 'created_by', 'created_at', 'ship_fee', 'discount', 'status', 'paid_at', 'paid_method', 'paid_amount'];
+        'customer_id', 'points_added', 'created_by', 'created_at', 'ship_fee', 'discount', 'status', 'paid_at', 'paid_method', 'paid_amount',
+        'promo_id', 'promo_name', 'promo_kind', 'promo_amount'];
       const prepared = list.map(({ o, rowId }) => {
         const items = (Array.isArray(o.items) ? o.items.slice(0, 200) : []).filter((l) => isRow(l) && s(l.name, 100)) as Row[];
         const clean = items.map((l) => ({
@@ -259,7 +262,8 @@ export async function restoreData(input: unknown, user: { uid: number; username:
           values: [s(o.name, 100), s(o.phone, 20), s(o.address, 300), itemsTotal, custom, s(o.customNote, 200), total,
             o.customerId != null ? customerMap.get(String(o.customerId)) ?? null : null, n(o.pointsAdded), author(o.createdBy), toDateTime(o.createdAt),
             ship, discount, tracked ? o.status : 'done', tracked ? (o.paidAt ? toDateTime(o.paidAt) : null) : toDateTime(o.createdAt),
-            o.paidMethod === 'cash' || o.paidMethod === 'bank' ? o.paidMethod : '', tracked ? n(o.paidAmount) : total],
+            o.paidMethod === 'cash' || o.paidMethod === 'bank' ? o.paidMethod : '', tracked ? n(o.paidAmount) : total,
+            id(o.promoId), s(o.promoName, 100), isPromoKind(o.promoKind) ? o.promoKind : '', n(o.promoAmount)],
         };
       });
       const known = prepared.filter((p) => p.rowId !== null);

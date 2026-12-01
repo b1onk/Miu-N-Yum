@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import type { ResultSetHeader } from 'mysql2';
 import { query, transaction, type RowDataPacket } from '@/lib/db';
 import { readJson, withAuth } from '@/lib/api';
-import { earnPoints, insertLines, readOrder } from '@/lib/orders';
+import { earnPoints, insertLines, promoCols, readOrder } from '@/lib/orders';
 import { safe } from '@/lib/analytics';
 
 const ACTIVE = "status IN ('new', 'cooking', 'shipping')";
@@ -57,13 +57,14 @@ export const POST = withAuth(async (req, { user, audit }) => {
   return transaction(async (conn) => {
     const o = await readOrder(conn, body);
     const [res] = await conn.query<ResultSetHeader>(
-      `INSERT INTO orders (customer_name, phone, address, items_total, custom_amount, custom_note, ship_fee, discount, total, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [o.name, o.phone, o.address, o.itemsTotal, o.custom, o.customNote, o.ship, o.discount, o.total, user.uid]);
+      `INSERT INTO orders (customer_name, phone, address, items_total, custom_amount, custom_note, ship_fee, discount, total,
+                           promo_id, promo_name, promo_kind, promo_amount, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [o.name, o.phone, o.address, o.itemsTotal, o.custom, o.customNote, o.ship, o.discount, o.total, ...promoCols(o.promo), user.uid]);
     const orderId = res.insertId;
     await insertLines(conn, orderId, o.lines);
     const earned = body.earn !== false ? await earnPoints(conn, orderId) : null;
-    audit({ id: orderId, name: o.name, total: o.total, custom: o.custom, ship: o.ship, discount: o.discount });
-    return NextResponse.json({ id: orderId, total: o.total, earned }, { status: 201 });
+    audit({ id: orderId, name: o.name, total: o.total, custom: o.custom, ship: o.ship, discount: o.discount, promo: o.promo });
+    return NextResponse.json({ id: orderId, total: o.total, earned, promo: o.promo }, { status: 201 });
   });
 });

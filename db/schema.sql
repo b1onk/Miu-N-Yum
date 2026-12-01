@@ -51,6 +51,11 @@ CREATE TABLE IF NOT EXISTS orders (
   paid_amount BIGINT UNSIGNED NOT NULL DEFAULT 0,
   customer_id INT UNSIGNED NULL,
   points_added BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  -- Khuyến mãi đã áp: promo_amount nằm trong discount (miễn ship thì ship_fee = 0)
+  promo_id INT UNSIGNED NULL,
+  promo_name VARCHAR(100) NOT NULL DEFAULT '',
+  promo_kind VARCHAR(10) NOT NULL DEFAULT '',
+  promo_amount BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_by INT UNSIGNED NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_orders_created (created_at),
@@ -189,4 +194,40 @@ CREATE TABLE IF NOT EXISTS restore_points (
 CREATE TABLE IF NOT EXISTS settings (
   k VARCHAR(50) NOT NULL PRIMARY KEY,
   v TEXT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Khuyến mãi soạn sẵn. Tự áp vào đơn mới khi đang trong thời gian chạy (starts_at → ends_at),
+-- đúng thứ trong tuần (days: bit 0 = Chủ nhật … bit 6 = Thứ 7; 0 = mọi ngày) và khung giờ trong ngày (time_from → time_to).
+-- kind: percent (giảm %, max_off = giảm tối đa) · amount (giảm số tiền) · free_ship (miễn phí ship)
+-- menu_ids: JSON mảng id món được giảm, rỗng = cả đơn. min_order: tiền món tối thiểu (không tính ship).
+CREATE TABLE IF NOT EXISTS promotions (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  kind VARCHAR(10) NOT NULL DEFAULT 'percent',
+  value BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  max_off BIGINT UNSIGNED NULL,
+  min_order BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  menu_ids VARCHAR(2000) NOT NULL DEFAULT '[]',
+  starts_at DATETIME NULL,
+  ends_at DATETIME NULL,
+  days TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  time_from CHAR(5) NULL,
+  time_to CHAR(5) NULL,
+  auto_apply TINYINT(1) NOT NULL DEFAULT 1,
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Cache đổi địa chỉ → toạ độ (OpenStreetMap) cho tính lộ trình giao hàng. lat NULL = đã tìm nhưng không thấy.
+-- approx = 1: chỉ tìm được tới con đường (bỏ số nhà / kiệt). Địa chỉ quán lưu ở settings k = 'shop'.
+-- pinned = 1: người dùng ghim tay (giữ mãi). Còn lại tự xoá khi used_at quá 180 ngày (không tìm thấy: 14 ngày), xem lib/geo.ts.
+CREATE TABLE IF NOT EXISTS geocode_cache (
+  q VARCHAR(255) NOT NULL PRIMARY KEY,
+  lat DOUBLE NULL,
+  lng DOUBLE NULL,
+  label VARCHAR(300) NOT NULL DEFAULT '',
+  approx TINYINT(1) NOT NULL DEFAULT 0,
+  pinned TINYINT(1) NOT NULL DEFAULT 0,
+  used_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_geocode_used (pinned, used_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -1,52 +1,37 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { speechScore } from '@/lib/speech-order';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { parseOrderMessage, type ParseMenuItem } from '@/lib/parse-order';
+import { withSize } from '@/lib/sizes';
+import { mergeSpeech, speechScore, type SpeechField } from '@/lib/speech-order';
+import { SpeechSession, joinText as join, type Alt, type RecognizerCtor, type SpeechResult } from '@/lib/speech-session';
 import { Icon } from './icons';
-import { Modal, api } from './ui';
+import { Modal, api, money } from './ui';
 
 /* Ghi đơn bằng giọng nói (tiếng Việt).
- * - Trình duyệt có nhận giọng nói sẵn (Chrome, Edge, Safari): chữ hiện ngay khi đang nói.
- *   Xin nhiều phương án nghe, chọn phương án khớp tên món / từ khoá / số nhiều nhất (đỡ nghe nhầm khi ồn).
- * - Không có (Firefox…): ghi âm qua bộ lọc tần số (bỏ tiếng gió, mưa rào rào) rồi gửi lên /api/ai/transcribe (Whisper).
- * Chữ nhận được luôn sửa được trước khi bấm OK; đoạn nghe kém chắc chắn sẽ được nhắc kiểm tra. */
+ * - Mở ra là nghe luôn; nói tự nhiên, không cần đọc từ khoá. Chữ nghe được hiện ngay, đơn tự điền bên dưới.
+ * - Phần nào sai / thiếu thì bấm micro ở dòng đó để nói riêng phần ấy.
+ * - Trình duyệt có nhận giọng nói (Chrome, Edge, Safari): dùng SpeechSession (lib/speech-session.ts).
+ *   Không có (Firefox…): ghi âm qua bộ lọc tiếng ồn rồi gửi lên Whisper (/api/ai/transcribe). */
 
-interface Alt { transcript: string; confidence: number }
-interface Result { isFinal: boolean; length: number; [i: number]: Alt }
-interface Rec {
-  lang: string; continuous: boolean; interimResults: boolean; maxAlternatives: number;
-  start(): void; stop(): void; abort(): void;
-  onresult: ((e: { results: ArrayLike<Result> }) => void) | null;
-  onerror: ((e: { error: string }) => void) | null;
-  onend: (() => void) | null;
-}
-type RecCtor = new () => Rec;
-const nativeRec = (): RecCtor | null => {
+const nativeRec = (): RecognizerCtor | null => {
   if (typeof window === 'undefined') return null;
-  const w = window as unknown as { SpeechRecognition?: RecCtor; webkitSpeechRecognition?: RecCtor };
+  const w = window as unknown as { SpeechRecognition?: RecognizerCtor; webkitSpeechRecognition?: RecognizerCtor };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 };
 const canRecord = () => typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
-
-const ERRORS: Record<string, string> = {
-  'not-allowed': 'Chưa cho phép dùng micro. Hãy bật quyền micro cho trang này trong cài đặt trình duyệt.',
-  'service-not-allowed': 'Trình duyệt không cho dùng nhận giọng nói ở đây.',
-  'audio-capture': 'Không tìm thấy micro.',
-  network: 'Nhận giọng nói cần có mạng, hãy kiểm tra kết nối.',
-};
+const buzz = () => { try { navigator.vibrate?.(25); } catch { /* không hỗ trợ */ } };
 const MAX_RECORD_MS = 90_000;
-const LOW_CONFIDENCE = 0.55; // dưới mức này coi là nghe chưa rõ (0 = trình duyệt không báo, bỏ qua)
-const join = (a: string, b: string) => [a.trim(), b.trim()].filter(Boolean).join(' ');
 
-/** Chọn phương án nghe hợp lý nhất: ưu tiên khớp thực đơn / từ khoá, hoà thì lấy phương án trình duyệt xếp đầu. */
-function bestAlt(r: Result, menuNames: string[]): Alt {
-  let best = r[0], score = speechScore(r[0].transcript, menuNames);
-  for (let i = 1; i < r.length; i++) {
-    const s = speechScore(r[i].transcript, menuNames);
-    if (s > score) { best = r[i]; score = s; }
-  }
-  return best;
-}
+type Field = SpeechField;
+type Target = 'all' | 'items' | Field;
+const FIELD: Record<Field, { label: string; ask: string }> = {
+  name: { label: 'Tên khách', ask: 'Nói tên khách' },
+  phone: { label: 'SĐT', ask: 'Đọc số điện thoại' },
+  address: { label: 'Địa chỉ', ask: 'Nói địa chỉ giao' },
+  note: { label: 'Ghi chú', ask: 'Nói ghi chú' },
+};
+const WHAT: Record<Target, string> = { all: 'đơn', items: 'món thêm', name: 'tên khách', phone: 'số điện thoại', address: 'địa chỉ', note: 'ghi chú' };
 
 /** Micro qua bộ lọc: bỏ tiếng ù dưới 150Hz (gió, xe) và tiếng rè trên 4kHz (mưa), giữ dải giọng nói. */
 async function filteredMic(): Promise<{ stream: MediaStream; stop: () => void }> {
@@ -60,8 +45,7 @@ async function filteredMic(): Promise<{ stream: MediaStream; stop: () => void }>
     high.frequency.value = 150;
     const low = Object.assign(ctx.createBiquadFilter(), { type: 'lowpass' as BiquadFilterType });
     low.frequency.value = 4000;
-    // Nén nhẹ: giọng nhỏ (nói xa máy) to lên, tiếng động đột ngột bớt chói
-    const comp = ctx.createDynamicsCompressor();
+    const comp = ctx.createDynamicsCompressor(); // giọng nhỏ to lên, tiếng động đột ngột bớt chói
     comp.threshold.value = -40; comp.ratio.value = 4;
     const out = ctx.createMediaStreamDestination();
     src.connect(high).connect(low).connect(comp).connect(out);
@@ -71,153 +55,223 @@ async function filteredMic(): Promise<{ stream: MediaStream; stop: () => void }>
   }
 }
 
-export function VoiceOrder({ menuNames, onClose, onDone }: { menuNames: string[]; onClose: () => void; onDone: (text: string) => void }) {
+export function VoiceOrder({ menu, onClose, onDone }: {
+  menu: ParseMenuItem[]; onClose: () => void; onDone: (message: string, warnings: string[]) => void;
+}) {
+  const menuNames = useMemo(() => menu.map((m) => m.name), [menu]);
   const [text, setText] = useState('');
-  const [interim, setInterim] = useState('');
-  const [state, setState] = useState<'idle' | 'listening' | 'working'>('idle');
+  const [parts, setParts] = useState<Partial<Record<Field, string>>>({});
+  const [live, setLive] = useState(''); // chữ đang nghe, chưa chốt
+  const [mic, setMic] = useState({ listening: false, hearing: false });
+  const [working, setWorking] = useState(false); // đang chờ Whisper
+  const [target, setTarget] = useState<Target>('all');
   const [error, setError] = useState('');
-  const [unclear, setUnclear] = useState<string[]>([]); // các đoạn nghe kém chắc chắn
-  const native = useRef<RecCtor | null>(null);
-  const rec = useRef<Rec | null>(null);
+  const [unclear, setUnclear] = useState<string[]>([]);
+  const session = useRef<SpeechSession | null>(null);
   const media = useRef<{ rec: MediaRecorder; stop: () => void; timer: ReturnType<typeof setTimeout> } | null>(null);
-  const want = useRef(false); // người dùng còn muốn nghe tiếp (nhận giọng nói tự dừng sau mỗi câu)
-  const textRef = useRef('');
-  textRef.current = text;
+  const targetRef = useRef<Target>('all');
   const menuRef = useRef(menuNames);
   menuRef.current = menuNames;
 
-  const stopAll = () => {
-    want.current = false;
-    rec.current?.stop();
-    if (media.current) { clearTimeout(media.current.timer); if (media.current.rec.state !== 'inactive') media.current.rec.stop(); }
+  /** Đưa chữ đã chốt vào đúng chỗ: câu chính hay ô đang nói riêng. */
+  const add = (said: string) => {
+    const t = targetRef.current;
+    if (t === 'all' || t === 'items') setText((x) => join(x, said));
+    else setParts((p) => ({ ...p, [t]: join(p[t] ?? '', said) }));
   };
+
   useEffect(() => {
-    native.current = nativeRec();
-    return () => {
-      want.current = false;
-      rec.current?.abort();
-      const m = media.current;
-      if (m) { clearTimeout(m.timer); m.rec.onstop = null; if (m.rec.state !== 'inactive') m.rec.stop(); m.stop(); }
+    if (!window.isSecureContext) {
+      setError('Micro chỉ chạy khi mở app bằng địa chỉ https:// (hoặc localhost trên máy tính). Hãy mở app bằng địa chỉ https.');
+      return;
+    }
+    const Ctor = nativeRec();
+    if (!Ctor) return; // không có nhận giọng nói sẵn: người dùng bấm micro để ghi âm (Whisper)
+    // Chọn cách nghe khớp thực đơn / từ khoá nhất trong các phương án trình duyệt đưa ra
+    const pick = (r: SpeechResult): Alt => {
+      let best = r[0], score = speechScore(r[0].transcript, menuRef.current);
+      for (let i = 1; i < r.length; i++) { const s = speechScore(r[i].transcript, menuRef.current); if (s > score) { best = r[i]; score = s; } }
+      return best;
     };
+    const s = new SpeechSession(Ctor, {
+      live: setLive,
+      commit: (t, weak) => { add(t); if (weak.length) setUnclear((u) => [...u, ...weak]); },
+      state: (x) => setMic((m) => { if (m.listening !== x.listening) buzz(); return x; }),
+      error: setError,
+    }, pick);
+    session.current = s;
+    s.start(); // mở ra là nghe luôn
+    return () => { s.cancel(); session.current = null; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const listenNative = (Ctor: RecCtor) => {
-    // Không dùng continuous: Chrome Android bị lặp chữ. Thay vào đó nghe từng câu rồi tự bật lại.
-    const r = new Ctor();
-    r.lang = 'vi-VN';
-    r.continuous = false;
-    r.interimResults = true;
-    r.maxAlternatives = 5;
-    r.onresult = (e) => {
-      let fin = '', mid = '';
-      const weak: string[] = [];
-      for (let i = 0; i < e.results.length; i++) {
-        const res = e.results[i];
-        if (!res.isFinal) { mid += res[0].transcript; continue; }
-        const alt = bestAlt(res, menuRef.current);
-        fin += alt.transcript;
-        const c = res[0].confidence;
-        if (c > 0 && c < LOW_CONFIDENCE && alt.transcript.trim()) weak.push(alt.transcript.trim());
-      }
-      if (fin) {
-        setText((t) => join(t, fin));
-        setInterim('');
-        if (weak.length) setUnclear((u) => [...u, ...weak]);
-      } else setInterim(mid);
-    };
-    r.onerror = (e) => {
-      if (e.error === 'no-speech' || e.error === 'aborted') return; // ồn quá / im lặng: tự nghe lại
-      want.current = false;
-      setError(ERRORS[e.error] ?? 'Không nhận được giọng nói, thử lại nhé.');
-    };
-    r.onend = () => {
-      setInterim('');
-      if (want.current) { try { r.start(); return; } catch { /* đã dừng hẳn */ } }
-      rec.current = null;
-      setState('idle');
-    };
-    rec.current = r;
-    r.start();
-  };
+  useEffect(() => () => {
+    const m = media.current;
+    if (m) { clearTimeout(m.timer); m.rec.onstop = null; if (m.rec.state !== 'inactive') m.rec.stop(); m.stop(); }
+  }, []);
 
-  const listenRecord = async () => {
-    const mic = await filteredMic();
+  /* ---------- Dự phòng: ghi âm + Whisper ---------- */
+  const record = async () => {
+    const m = await filteredMic();
     const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find((t) => MediaRecorder.isTypeSupported?.(t));
-    const r = new MediaRecorder(mic.stream, type ? { mimeType: type } : undefined);
+    const r = new MediaRecorder(m.stream, type ? { mimeType: type } : undefined);
     const chunks: Blob[] = [];
     r.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
     r.onstop = async () => {
-      mic.stop();
+      m.stop();
       media.current = null;
+      setMic({ listening: false, hearing: false });
+      buzz();
       const blob = new Blob(chunks, { type: r.mimeType || type || 'audio/webm' });
-      if (blob.size < 1500) { setState('idle'); return; }
-      setState('working');
+      if (blob.size < 1500) return;
+      setWorking(true);
       try {
         const form = new FormData();
         form.append('audio', blob);
         const res = await api<{ text: string; unclear: string[] }>('/api/ai/transcribe', { method: 'POST', body: form });
-        if (res.text) {
-          setText((t) => join(t, res.text));
-          if (res.unclear?.length) setUnclear((u) => [...u, ...res.unclear]);
-        } else setError('Không nghe rõ, có thể do ồn. Hãy nói lại gần micro hơn.');
+        if (res.text) { add(res.text); if (res.unclear?.length) setUnclear((u) => [...u, ...res.unclear]); }
+        else setError('Không nghe rõ. Hãy nói lại, gần micro hơn.');
       } catch (e) {
         setError((e as Error).message);
       } finally {
-        setState('idle');
+        setWorking(false);
       }
     };
-    media.current = { rec: r, stop: mic.stop, timer: setTimeout(stopAll, MAX_RECORD_MS) };
+    media.current = { rec: r, stop: m.stop, timer: setTimeout(stop, MAX_RECORD_MS) };
     r.start();
+    setMic({ listening: true, hearing: false });
+    buzz();
   };
 
-  const start = async () => {
+  function stop() {
+    session.current?.stop();
+    const m = media.current;
+    if (m) { clearTimeout(m.timer); if (m.rec.state !== 'inactive') m.rec.stop(); }
+  }
+
+  const start = async (t: Target) => {
+    session.current?.flush(); // chữ đang nghe thuộc phần cũ
+    targetRef.current = t;
+    setTarget(t);
     setError('');
-    setInterim('');
-    want.current = true;
-    setState('listening');
+    if (t !== 'all' && t !== 'items') setParts((p) => ({ ...p, [t]: '' })); // nói lại ô này từ đầu
+    if (session.current) { session.current.start(t !== 'all' && t !== 'items'); return; }
+    if (!window.isSecureContext) return;
     try {
-      if (native.current) listenNative(native.current);
-      else if (canRecord()) await listenRecord();
-      else throw new Error('Trình duyệt này không ghi âm được. Hãy dùng Chrome, Edge hoặc Safari.');
+      if (canRecord()) await record();
+      else setError('Trình duyệt này không ghi âm được. Hãy dùng Chrome hoặc Safari.');
     } catch (e) {
-      want.current = false;
-      setState('idle');
       const name = (e as Error).name;
-      setError(name === 'NotAllowedError' ? ERRORS['not-allowed'] : name === 'NotFoundError' ? ERRORS['audio-capture'] : (e as Error).message);
+      setError(name === 'NotAllowedError' ? 'Chưa cho phép dùng micro. Bấm biểu tượng ổ khoá cạnh địa chỉ trang → cho phép Micro.'
+        : name === 'NotFoundError' ? 'Không tìm thấy micro.' : (e as Error).message);
     }
   };
 
-  const listening = state === 'listening';
-  const shown = join(text, interim);
-  const clear = () => { setText(''); setError(''); setUnclear([]); };
+  const { listening, hearing } = mic;
+  const speaking = target === 'all' || target === 'items';
+  const liveMain = speaking ? join(text, live) : text;
+  const liveParts = useMemo(() => (!speaking && live ? { ...parts, [target]: join(parts[target as Field] ?? '', live) } : parts), [parts, target, live, speaking]);
+  // Đọc đơn ở mức ưu tiên thấp để chữ hiện ngay cả khi máy yếu
+  const lazyMain = useDeferredValue(liveMain);
+  const lazyParts = useDeferredValue(liveParts);
+  const built = useMemo(() => mergeSpeech(lazyMain, lazyParts, menuNames), [lazyMain, lazyParts, menuNames]);
+  const order = useMemo(() => parseOrderMessage(built.message, menu), [built.message, menu]);
+  const itemsTotal = order.lines.reduce((s, l) => s + l.price * l.qty, 0);
+  const hasAny = !!(liveMain.trim() || Object.values(liveParts).some((v) => v?.trim()));
+  const heard = join(text, live);
+
+  const clear = () => {
+    session.current?.cancel();
+    setText(''); setParts({}); setLive(''); setError(''); setUnclear([]);
+    targetRef.current = 'all'; setTarget('all');
+    session.current?.start();
+  };
+  const finish = (close: () => void) => {
+    const fresh = mergeSpeech(liveMain, liveParts, menuNames); // gồm cả chữ đang nghe dở
+    session.current?.cancel();
+    stop();
+    onDone(fresh.message, fresh.warnings);
+    close();
+  };
+
+  const status = working ? 'Đang chuyển giọng nói thành chữ…'
+    : listening ? (hearing ? `Đang nghe ${WHAT[target]}…` : `Micro đang mở — hãy nói ${WHAT[target]}`)
+      : hasAny ? 'Đã dừng. Bấm micro để nói thêm' : 'Bấm micro rồi đọc đơn';
+
+  const row = (f: Field, value: string) => {
+    const on = listening && target === f;
+    return (
+      <div className={'vp-row' + (value ? '' : ' empty') + (on ? ' live' : '')}>
+        <span className="vp-label">{FIELD[f].label}</span>
+        <span className="vp-value">{value || 'Chưa có'}</span>
+        <button type="button" className="vp-mic" aria-label={`${FIELD[f].ask}${value ? ' lại' : ''}`} title={FIELD[f].ask}
+          disabled={working} onClick={() => (on ? stop() : start(f))}>
+          <Icon name={on ? 'stop' : 'mic'} size={16} strokeWidth={2.3} />
+        </button>
+      </div>
+    );
+  };
 
   return (
-    <Modal title="Ghi đơn bằng giọng nói" onClose={() => { stopAll(); onClose(); }} wide={false}>
+    <Modal title="Ghi đơn bằng giọng nói" onClose={() => { session.current?.cancel(); stop(); onClose(); }} wide={false}>
       {(close) => (
         <div className="voice">
-          <button type="button" className={'voice-mic' + (listening ? ' on' : '')} disabled={state === 'working'}
-            aria-label={listening ? 'Dừng ghi âm' : 'Bắt đầu nói'} aria-pressed={listening} onClick={() => (listening ? stopAll() : start())}>
-            <Icon name={listening ? 'stop' : 'mic'} size={34} strokeWidth={2.2} />
-          </button>
-          <div className="voice-state" role="status" aria-live="polite">
-            {state === 'working' ? 'Đang chuyển giọng nói thành chữ…' : listening ? 'Đang nghe… nói xong bấm nút để dừng' : text ? 'Bấm micro để nói thêm' : 'Bấm micro rồi đọc đơn'}
+          <div className="voice-top">
+            <button type="button" className={'voice-mic' + (listening ? ' on' : '') + (hearing ? ' hearing' : '')} disabled={working}
+              aria-label={listening ? 'Dừng nghe' : 'Bắt đầu nói'} aria-pressed={listening}
+              onClick={() => (listening ? stop() : start(hasAny ? 'items' : 'all'))}>
+              <Icon name={listening ? 'stop' : 'mic'} size={30} strokeWidth={2.2} />
+            </button>
+            <div className="voice-state" role="status" aria-live="polite">
+              <b>{status}</b>
+              {!heard && <small>Ví dụ: “Chị Lan ở 25 Hải Phòng, lấy 2 hộp gà cá mix vừa, số 0905 123 456”</small>}
+            </div>
           </div>
           {error && <div className="error-box">{error}</div>}
-          <textarea aria-label="Nội dung đơn nghe được" className="input voice-text" rows={5} maxLength={3000} value={listening ? shown : text} readOnly={listening}
-            placeholder={'Ví dụ: “Chị Lan, hai hộp gà cá mix size vừa, số điện thoại 0905 123 456, địa chỉ 25 Hải Phòng, phí ship 15 nghìn.”'}
-            onChange={(e) => setText(e.target.value)} />
-          {unclear.length > 0 && (
+
+          {/* Chữ nghe được hiện ngay, to, để biết app đã nghe đúng chưa */}
+          {heard && <div className={'voice-heard' + (live ? ' live' : '')} aria-live="polite">{heard.length > 220 ? '…' + heard.slice(-220) : heard}</div>}
+
+          <div className="voice-preview" aria-label="Đơn đang ghi">
+            {row('name', order.name)}
+            {row('phone', order.phone)}
+            {row('address', order.address)}
+            <div className={'vp-row vp-items' + (order.lines.length || order.unknown.length ? '' : ' empty') + (listening && target === 'items' ? ' live' : '')}>
+              <span className="vp-label">Món</span>
+              <span className="vp-value">
+                {order.lines.length || order.unknown.length ? (
+                  <ul>
+                    {order.lines.map((l, i) => <li key={i}><b>{l.qty}×</b> {withSize(l.name, l.size)}<small>{money(l.price * l.qty)}</small></li>)}
+                    {order.unknown.map((u, i) => <li key={'u' + i} className="vp-unknown">{u}<small>ngoài thực đơn</small></li>)}
+                  </ul>
+                ) : 'Chưa có'}
+              </span>
+              <button type="button" className="vp-mic" aria-label="Nói thêm món" title="Nói thêm món" disabled={working}
+                onClick={() => (listening && target === 'items' ? stop() : start('items'))}>
+                <Icon name={listening && target === 'items' ? 'stop' : 'plus'} size={16} strokeWidth={2.4} />
+              </button>
+            </div>
+            {row('note', order.notes.join('; '))}
+            {itemsTotal > 0 && <div className="vp-total"><span>Tiền món</span><b>{money(itemsTotal)}</b></div>}
+          </div>
+
+          {(unclear.length > 0 || built.warnings.length > 0) && (
             <div className="voice-unclear" role="status">
-              <b>Có đoạn nghe chưa rõ (có thể do ồn), kiểm tra lại:</b>
-              <ul>{unclear.slice(-4).map((u, i) => <li key={i}>“{u}”</li>)}</ul>
+              {unclear.length > 0 && <><b>Có đoạn nghe chưa rõ, kiểm tra lại:</b><ul>{unclear.slice(-3).map((u, i) => <li key={i}>“{u}”</li>)}</ul></>}
+              {built.warnings.map((f, i) => <div key={i}>{f}</div>)}
             </div>
           )}
-          <p className="hint">Nói “tên…”, “số điện thoại…”, “địa chỉ…”, “phí ship…”, “ghi chú…” để app tách đúng ô. Nói nhầm thì nói “à không…” rồi nói lại, app tự sửa. Chỗ ồn: đưa micro sát miệng, nói chậm từng ý.</p>
+
+          {!listening && text && (
+            <details className="voice-raw">
+              <summary>Sửa chữ nghe được</summary>
+              <textarea aria-label="Chữ nghe được" className="input voice-text" rows={4} maxLength={3000} value={text} onChange={(e) => setText(e.target.value)} />
+            </details>
+          )}
+
           <div className="modal-actions">
-            {text && !listening && <button type="button" className="btn ghost" onClick={clear}>Xoá</button>}
-            <button type="button" className="btn ghost" onClick={() => close()}>Huỷ</button>
-            <button type="button" className="btn primary" disabled={!shown || state === 'working'}
-              onClick={() => { const t = join(textRef.current, interim); stopAll(); onDone(t); close(); }}>OK, ghi đơn</button>
+            {hasAny && <button type="button" className="btn ghost" onClick={clear}>Nói lại từ đầu</button>}
+            <button type="button" className="btn primary" disabled={!hasAny || working} onClick={() => finish(close)}>OK, ghi đơn</button>
           </div>
         </div>
       )}

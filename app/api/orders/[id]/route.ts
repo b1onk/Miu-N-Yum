@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query, transaction, type PoolConnection, type RowDataPacket } from '@/lib/db';
 import { ApiError, idParam, readJson, withAuth } from '@/lib/api';
-import { adjustPoints, earnPoints, insertLines, readOrder, takeBackPoints } from '@/lib/orders';
+import { adjustPoints, earnPoints, insertLines, promoCols, readOrder, takeBackPoints } from '@/lib/orders';
 import { isStatus, pointsBase } from '@/lib/order-status';
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -52,8 +52,9 @@ export const PUT = withAuth<Ctx>(async (req, { params, audit }) => {
     const o = await readOrder(conn, body, id);
     await conn.query(
       `UPDATE orders SET customer_name = ?, phone = ?, address = ?, items_total = ?, custom_amount = ?, custom_note = ?,
-              ship_fee = ?, discount = ?, total = ?, paid_at = IF(paid_amount >= ? AND (paid_amount > 0 OR paid_at IS NOT NULL), COALESCE(paid_at, NOW()), NULL) WHERE id = ?`,
-      [o.name, o.phone, o.address, o.itemsTotal, o.custom, o.customNote, o.ship, o.discount, o.total, o.total, id]);
+              ship_fee = ?, discount = ?, total = ?, promo_id = ?, promo_name = ?, promo_kind = ?, promo_amount = ?,
+              paid_at = IF(paid_amount >= ? AND (paid_amount > 0 OR paid_at IS NOT NULL), COALESCE(paid_at, NOW()), NULL) WHERE id = ?`,
+      [o.name, o.phone, o.address, o.itemsTotal, o.custom, o.customNote, o.ship, o.discount, o.total, ...promoCols(o.promo), o.total, id]);
     await conn.query('DELETE FROM order_items WHERE order_id = ?', [id]);
     await insertLines(conn, id, o.lines);
     let earned = null;

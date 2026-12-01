@@ -14,7 +14,9 @@ interface Tab { href: string; label: string; short: string; icon: IconName; grou
 const TABS: Tab[] = [
   { href: '/', label: 'Tổng quan', short: 'Tổng quan', icon: 'home', group: '', data: () => [`/api/reports/revenue?from=${todayIso()}&to=${todayIso()}`, '/api/orders', '/api/customers', '/api/menu', '/api/ingredients'] },
   { href: '/orders', label: 'Đơn hàng', short: 'Đơn hàng', icon: 'receipt', group: 'Bán hàng', data: () => ['/api/orders?view=active'] },
+  { href: '/delivery', label: 'Giao hàng', short: 'Giao hàng', icon: 'route', group: 'Bán hàng', data: () => ['/api/delivery'] },
   { href: '/customers', label: 'Khách hàng', short: 'Khách', icon: 'users', group: 'Bán hàng', data: () => ['/api/customers'] },
+  { href: '/promotions', label: 'Khuyến mãi', short: 'Khuyến mãi', icon: 'tag', group: 'Bán hàng', data: () => ['/api/promotions', '/api/menu'] },
   { href: '/menu', label: 'Thực đơn', short: 'Thực đơn', icon: 'menu', group: 'Bếp & kho', data: () => ['/api/menu'] },
   { href: '/inventory', label: 'Kho', short: 'Kho', icon: 'box', group: 'Bếp & kho', data: () => ['/api/ingredients'] },
   { href: '/reports', label: 'Báo cáo', short: 'Báo cáo', icon: 'chart', group: 'Phân tích', data: () => [`/api/reports/revenue?${range()}`, `/api/reports/analytics?${range()}`] },

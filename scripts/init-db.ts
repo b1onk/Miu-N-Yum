@@ -46,6 +46,10 @@ async function main() {
     ['bank_transfers', 'order_id', 'ALTER TABLE bank_transfers ADD COLUMN order_id INT UNSIGNED NULL AFTER transferred_at'],
     ['ingredients', 'min_qty', 'ALTER TABLE ingredients ADD COLUMN min_qty DECIMAL(14,3) NULL AFTER unit'],
     ['ingredients', 'counted_qty', 'ALTER TABLE ingredients ADD COLUMN counted_qty DECIMAL(14,3) NULL AFTER min_qty'],
+    ['orders', 'promo_id', 'ALTER TABLE orders ADD COLUMN promo_id INT UNSIGNED NULL AFTER points_added'],
+    ['orders', 'promo_name', "ALTER TABLE orders ADD COLUMN promo_name VARCHAR(100) NOT NULL DEFAULT '' AFTER promo_id"],
+    ['orders', 'promo_kind', "ALTER TABLE orders ADD COLUMN promo_kind VARCHAR(10) NOT NULL DEFAULT '' AFTER promo_name"],
+    ['orders', 'promo_amount', 'ALTER TABLE orders ADD COLUMN promo_amount BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER promo_kind'],
     ['ingredients', 'counted_at', 'ALTER TABLE ingredients ADD COLUMN counted_at DATETIME NULL AFTER counted_qty'],
   ];
   for (const [table, column, ddl, after] of migrations) {

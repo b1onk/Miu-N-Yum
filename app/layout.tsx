@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Baloo_2, Nunito } from 'next/font/google';
+import Script from 'next/script';
 import { Motion } from '@/components/motion';
 import './globals.css';
 import './miu.css';
@@ -28,11 +29,13 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="vi" className={`${body.variable} ${round.variable}`} suppressHydrationWarning>
-      <head>
-        {/* Đặt theme trước khi vẽ trang để không nháy sáng khi đang ở chế độ tối */}
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
-      </head>
-      <body>{children}<Motion /></body>
+      <body>
+        {/* Đặt theme trước khi vẽ trang để không nháy sáng khi đang ở chế độ tối.
+            Dùng next/script (beforeInteractive) thay cho <script> thô để React không cảnh báo. */}
+        <Script id="theme-init" strategy="beforeInteractive">{THEME_SCRIPT}</Script>
+        {children}
+        <Motion />
+      </body>
     </html>
   );
 }

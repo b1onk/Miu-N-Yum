@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Customer, MenuItem, Order } from '@/lib/types';
 import { orderParts, orderTotal } from '@/lib/order-status';
@@ -12,11 +13,13 @@ import { SIZES, SIZE_LABEL, defaultSize, hasSizes, sizePrice, withSize, type Siz
 import { Cat, CountUp } from '@/components/cats';
 import { Icon } from '@/components/icons';
 import { emptyDraft, readDraft, writeDraft, type Draft, type DraftLine } from '@/components/order-draft';
-import { PayModal } from '@/components/pay';
-import { VoiceOrder } from '@/components/voice-order';
 import { AddressInput } from '@/components/address-input';
 import { ShipQuoteHint, useShipQuote } from '@/components/ship-quote';
 import { Empty, api, money, useApi, useUi } from '@/components/ui';
+
+// Thu tiền (mã QR) và nhập bằng giọng nói chỉ tải khi mở → form tạo đơn mở nhanh hơn
+const PayModal = dynamic(() => import('@/components/pay').then((m) => m.PayModal), { ssr: false });
+const VoiceOrder = dynamic(() => import('@/components/voice-order').then((m) => m.VoiceOrder), { ssr: false });
 
 interface Earned { customerName: string; created: boolean; pending: number; amount: number }
 

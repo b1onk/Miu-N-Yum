@@ -24,23 +24,49 @@ function place(el: HTMLElement) {
   }
 }
 
-/** Gắn một lần ở layout gốc: theo dõi DOM và đặt lại vạch chọn khi mục chọn đổi hoặc kích thước đổi. */
+/** Gắn một lần ở layout gốc: đặt lại vạch chọn khi mục chọn đổi hoặc kích thước đổi.
+ *  Chỉ xử lý đúng nhóm nút bị ảnh hưởng — trước đây mỗi thay đổi DOM (gõ phím, danh sách cập nhật) đều quét
+ *  và đo lại mọi nhóm trên trang, gây giật trên điện thoại. */
 export function Motion() {
   useEffect(() => {
     let frame = 0;
-    const update = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => document.querySelectorAll<HTMLElement>(GROUPS).forEach(place));
+    const dirty = new Set<HTMLElement>();
+    const watched = new WeakSet<HTMLElement>();
+    const ro = new ResizeObserver((entries) => { entries.forEach((e) => dirty.add(e.target as HTMLElement)); flush(); });
+    const watch = (g: HTMLElement) => {
+      dirty.add(g);
+      if (!watched.has(g)) { watched.add(g); ro.observe(g); }
     };
-    update();
-    const mo = new MutationObserver(update);
+    function flush() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        dirty.forEach((g) => { if (g.isConnected) place(g); });
+        dirty.clear();
+      });
+    }
+    const scan = (n: Node) => {
+      if (!(n instanceof Element)) return;
+      if (n.matches(GROUPS)) watch(n as HTMLElement);
+      if (n.firstElementChild) n.querySelectorAll<HTMLElement>(GROUPS).forEach(watch);
+    };
+
+    scan(document.body);
+    flush();
+    const mo = new MutationObserver((records) => {
+      for (const r of records) {
+        const t = r.target instanceof Element ? r.target : r.target.parentElement;
+        const g = t?.closest<HTMLElement>(GROUPS);
+        if (g) watch(g);
+        if (r.type === 'childList') r.addedNodes.forEach(scan);
+      }
+      if (dirty.size) flush();
+    });
     mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'aria-pressed'] });
-    window.addEventListener('resize', update);
-    document.fonts?.ready.then(update);
+    document.fonts?.ready.then(() => { scan(document.body); flush(); });
     return () => {
       cancelAnimationFrame(frame);
       mo.disconnect();
-      window.removeEventListener('resize', update);
+      ro.disconnect();
     };
   }, []);
   return null;

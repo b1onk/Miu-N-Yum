@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
@@ -8,9 +9,11 @@ import { ACTIVE, STATUS_LABEL, nextStep, orderCode, orderParts, prevStep, type O
 import { withSize } from '@/lib/sizes';
 import { Icon } from '@/components/icons';
 import { Empty, FilterChips, MoreMenu, api, dateVi, money, todayIso, useApi, useMounted, useOpenParams, useUi } from '@/components/ui';
-import { OrderFeedbackModal } from '@/components/feedback';
-import { PayModal } from '@/components/pay';
 import { useTransfers } from '@/components/transfers';
+
+// Hộp thoại thu tiền (mã QR) / feedback chỉ tải khi mở
+const OrderFeedbackModal = dynamic(() => import('@/components/feedback').then((m) => m.OrderFeedbackModal), { ssr: false });
+const PayModal = dynamic(() => import('@/components/pay').then((m) => m.PayModal), { ssr: false });
 
 interface OrdersResponse {
   orders: Order[]; pending: { count: number; total: number };
@@ -206,7 +209,15 @@ function OrderList({ url, q, filter, notify, confirm, router, onData }: {
         </Empty>
       ) : groups.map((g) => (
         <section className="day" key={g.key}>
-          <div className="day-head"><h2>{g.title}</h2><span>{g.rows.length} đơn · <b>{money(sum(g.rows))}</b></span></div>
+          <div className="day-head">
+            <h2>{g.title}</h2>
+            <span>
+              {filter === 'active' && g.key === 'shipping' && g.rows.some((o) => o.address) && (
+                <><Link href="/delivery" className="text-link day-link"><Icon name="route" size={14} />Lộ trình giao</Link> · </>
+              )}
+              {g.rows.length} đơn · <b>{money(sum(g.rows))}</b>
+            </span>
+          </div>
           <div className="cards">
             {g.rows.map((o) => {
               const next = nextStep(o);

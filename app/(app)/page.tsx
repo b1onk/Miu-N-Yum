@@ -18,7 +18,7 @@ export default function HomeGate() {
 const QUICK: { href: string; label: string; icon: IconName; tone: string }[] = [
   { href: '/customers?add=1', label: 'Thêm khách', icon: 'users', tone: 'peach' },
   { href: '/inventory?add=1', label: 'Nhập hàng', icon: 'box', tone: 'sky' },
-  { href: '/menu', label: 'Thực đơn', icon: 'menu', tone: 'green' },
+  { href: '/delivery', label: 'Lộ trình giao', icon: 'route', tone: 'green' },
   { href: '/reports', label: 'Báo cáo', icon: 'chart', tone: 'pink' },
 ];
 

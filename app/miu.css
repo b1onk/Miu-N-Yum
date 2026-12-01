@@ -714,3 +714,20 @@ body:has(.pos) .ai-fab{display:none}
 .ship-quote{line-height:1.5}
 .ship-quote b{color:var(--text)}
 .ship-quote.warn{color:var(--amber)}
+
+/* ===== Nhẹ & mượt trên điện thoại / máy cảm ứng =====
+   - Không dùng kính mờ (backdrop-filter) cho thanh cố định: mỗi lần cuộn phải làm mờ lại cả vùng phía sau.
+   - Mèo SVG đứng yên (cử động SVG làm vẽ lại mỗi khung hình), chỉ cử động khi chạm vào hoặc trong thông báo.
+   - Thẻ không trượt vào từng cái (trang đã có hiệu ứng vào trang), danh sách dài bỏ qua phần ngoài màn hình. */
+@media(hover:none),(max-width:760px){
+  .topbar{background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none}
+  .bottom-nav{backdrop-filter:none;-webkit-backdrop-filter:none}
+  .route-bar{background:var(--surface);backdrop-filter:none;-webkit-backdrop-filter:none}
+  .cat *{animation-play-state:paused}
+  .pet:active .cat *,.pet-in.hop .cat *,.toast .cat *{animation-play-state:running}
+  .card{animation:none}
+  .page-enter{animation-duration:.2s}
+  .day,.route-group{content-visibility:auto;contain-intrinsic-size:auto 640px;padding-block:4px}
+  .route-stop{content-visibility:auto;contain-intrinsic-size:auto 170px}
+}
+.day-link{display:inline-flex;align-items:center;gap:4px;font-size:13px;padding:0}

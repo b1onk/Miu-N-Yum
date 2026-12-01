@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Customer, MenuItem, Order } from '@/lib/types';
 import { orderParts, orderTotal } from '@/lib/order-status';
 import { PROMO_STATE_LABEL, bestPromo, promoAmount, promoState, type Promo, type PromoCart } from '@/lib/promotions';
@@ -15,6 +15,7 @@ import { emptyDraft, readDraft, writeDraft, type Draft, type DraftLine } from '@
 import { PayModal } from '@/components/pay';
 import { VoiceOrder } from '@/components/voice-order';
 import { AddressInput } from '@/components/address-input';
+import { ShipQuoteHint, useShipQuote } from '@/components/ship-quote';
 import { Empty, api, money, useApi, useUi } from '@/components/ui';
 
 interface Earned { customerName: string; created: boolean; pending: number; amount: number }
@@ -54,6 +55,9 @@ export function OrderForm({ order }: { order?: Order }) {
   // Sửa đơn trên điện thoại: mở ngay nội dung đơn, danh sách món để thêm nằm phía trên
   useEffect(() => { if (order && window.matchMedia('(max-width:1000px)').matches) cart.current?.scrollIntoView(); }, [order]);
   const set = (patch: Partial<Draft>) => { setSaved(null); setD((x) => ({ ...x, ...patch })); };
+  // Phí ship tự động theo quãng đường: đơn mới chưa nhập phí thì tự điền; sửa đơn cũ thì chỉ gợi ý
+  const setShip = useCallback((ship: string) => setD((x) => ({ ...x, ship })), []);
+  const sq = useShipQuote(setShip, !order && !d.ship);
 
   const itemsTotal = d.lines.reduce((s, l) => s + l.price * l.qty, 0);
   const count = d.lines.reduce((s, l) => s + l.qty, 0);
@@ -129,6 +133,9 @@ export function OrderForm({ order }: { order?: Order }) {
     setSaved(null);
     setParsed((p) => ({ warnings, before: p?.before ?? d, total: !custom && r.total && r.total !== orderTotal(sum, 0, r.ship, r.discount) ? r.total : 0 }));
     setD(next);
+    // Tin nhắn có ghi phí ship thì giữ; không ghi thì tự tính theo địa chỉ
+    sq.setAuto(!r.ship);
+    if (next.address) sq.request(next.address);
     setOpened((o) => ({ ship: folds(next).ship, custom: folds(next).custom || !!r.unknown.length, v: o.v + 1 }));
     // Điện thoại: giỏ nằm dưới danh sách món, cuộn tới để kiểm tra đơn
     if (window.matchMedia('(max-width:1000px)').matches) setTimeout(() => cart.current?.scrollIntoView({ behavior: 'smooth' }), 250);
@@ -162,6 +169,8 @@ export function OrderForm({ order }: { order?: Order }) {
       notify('Đã lưu đơn ' + money(r.total), 'love');
       setSaved({ id: r.id, name: d.name, total: r.total, msg });
       setD(emptyDraft());
+      sq.setAuto(true);
+      sq.request('');
       setSearch('');
       setMessage('');
       setOpened((o) => ({ ship: false, custom: false, v: o.v + 1 }));
@@ -290,12 +299,12 @@ export function OrderForm({ order }: { order?: Order }) {
               <div className="field">
                 <label htmlFor="orderAddress">Địa chỉ</label>
                 <AddressInput id="orderAddress" multiline placeholder="Gõ tên đường, địa điểm… hoặc nhập SĐT để hiện địa chỉ cũ" maxLength={300}
-                  value={d.address} phone={d.phone} onChange={(address) => set({ address })} />
+                  value={d.address} phone={d.phone} onChange={(address) => set({ address })} onDone={sq.request} />
               </div>
               <div className="field">
                 <label htmlFor="orderShip">Phí ship (đ)</label>
-                <input id="orderShip" type="number" inputMode="numeric" min={0} step={1} placeholder="0" value={d.ship} onChange={(e) => set({ ship: e.target.value })} />
-                <div className="hint">Phí ship không tính vào điểm tích luỹ.</div>
+                <input id="orderShip" type="number" inputMode="numeric" min={0} step={1} placeholder="0" value={d.ship} onChange={(e) => { sq.manual(); set({ ship: e.target.value }); }} />
+                <ShipQuoteHint quote={sq.quote} ship={ship} onUse={(fee) => { setSaved(null); sq.useFee(fee); }} />
               </div>
             </details>
 

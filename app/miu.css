@@ -711,3 +711,6 @@ body:has(.pos) .ai-fab{display:none}
 .addr-list li b{font-weight:700;font-size:14px;overflow-wrap:anywhere}
 .addr-list li small{font-size:12px;color:var(--muted)}
 .addr-list li.addr-credit{min-height:0;padding:4px 10px 2px;font-size:10px;color:var(--faint);cursor:default;justify-content:flex-end}
+.ship-quote{line-height:1.5}
+.ship-quote b{color:var(--text)}
+.ship-quote.warn{color:var(--amber)}

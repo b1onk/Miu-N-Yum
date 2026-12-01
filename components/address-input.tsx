@@ -7,8 +7,9 @@ import { api } from './ui';
 
 interface Suggestion { text: string; sub: string; source: 'history' | 'map'; lat?: number; lng?: number }
 
-export function AddressInput({ id, value, onChange, phone = '', placeholder, multiline, maxLength = 300, required, autoFocus }: {
-  id: string; value: string; onChange: (v: string) => void; phone?: string;
+/** onDone: người dùng đã chốt địa chỉ (chọn gợi ý — kèm toạ độ nếu có — hoặc rời khỏi ô). */
+export function AddressInput({ id, value, onChange, onDone, phone = '', placeholder, multiline, maxLength = 300, required, autoFocus }: {
+  id: string; value: string; onChange: (v: string) => void; onDone?: (address: string, at?: { lat: number; lng: number }) => void; phone?: string;
   placeholder?: string; multiline?: boolean; maxLength?: number; required?: boolean; autoFocus?: boolean;
 }) {
   const [items, setItems] = useState<Suggestion[]>([]);
@@ -47,9 +48,9 @@ export function AddressInput({ id, value, onChange, phone = '', placeholder, mul
     onChange(s.text);
     setOpen(false);
     setQuery(null);
-    if (s.lat != null && s.lng != null) {
-      api('/api/delivery/geocode', { method: 'POST', json: { address: s.text, lat: s.lat, lng: s.lng } }).catch(() => {});
-    }
+    const at = s.lat != null && s.lng != null ? { lat: s.lat, lng: s.lng } : undefined;
+    if (onDone) onDone(s.text, at); // nơi nhận tự lo ghi nhớ toạ độ (vd. API báo phí ship)
+    else if (at) api('/api/delivery/geocode', { method: 'POST', json: { address: s.text, ...at } }).catch(() => {});
   }
 
   const show = open && items.length > 0;
@@ -59,7 +60,7 @@ export function AddressInput({ id, value, onChange, phone = '', placeholder, mul
     'aria-activedescendant': show && active >= 0 ? `${listId}-${active}` : undefined,
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => { onChange(e.target.value); setQuery(e.target.value); setOpen(true); },
     onFocus: () => { setOpen(true); if (!value.trim() && query === null) setQuery(''); },
-    onBlur: () => setOpen(false),
+    onBlur: (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => { setOpen(false); onDone?.(e.target.value); },
     onKeyDown: (e: React.KeyboardEvent) => {
       if (!show) return;
       if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => (a + 1) % items.length); }

@@ -19,6 +19,8 @@ const nativeRec = (): RecognizerCtor | null => {
   const w = window as unknown as { SpeechRecognition?: RecognizerCtor; webkitSpeechRecognition?: RecognizerCtor };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 };
+/** Đang chạy trong app điện thoại MiuNyum (nhận giọng nói bằng máy, không cần https). */
+const isNativeApp = () => !!(window as unknown as { __miuNativeSpeech?: boolean }).__miuNativeSpeech;
 const canRecord = () => typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
 const buzz = () => { try { navigator.vibrate?.(25); } catch { /* không hỗ trợ */ } };
 const MAX_RECORD_MS = 90_000;
@@ -81,7 +83,7 @@ export function VoiceOrder({ menu, onClose, onDone }: {
   };
 
   useEffect(() => {
-    if (!window.isSecureContext) {
+    if (!window.isSecureContext && !isNativeApp()) {
       setError('Micro chỉ chạy khi mở app bằng địa chỉ https:// (hoặc localhost trên máy tính). Hãy mở app bằng địa chỉ https.');
       return;
     }
@@ -98,7 +100,7 @@ export function VoiceOrder({ menu, onClose, onDone }: {
       commit: (t, weak) => { add(t); if (weak.length) setUnclear((u) => [...u, ...weak]); },
       state: (x) => setMic((m) => { if (m.listening !== x.listening) buzz(); return x; }),
       error: setError,
-    }, pick);
+    }, pick, () => menuRef.current);
     session.current = s;
     s.start(); // mở ra là nghe luôn
     return () => { s.cancel(); session.current = null; };
@@ -156,7 +158,7 @@ export function VoiceOrder({ menu, onClose, onDone }: {
     setError('');
     if (t !== 'all' && t !== 'items') setParts((p) => ({ ...p, [t]: '' })); // nói lại ô này từ đầu
     if (session.current) { session.current.start(t !== 'all' && t !== 'items'); return; }
-    if (!window.isSecureContext) return;
+    if (!window.isSecureContext && !isNativeApp()) return;
     try {
       if (canRecord()) await record();
       else setError('Trình duyệt này không ghi âm được. Hãy dùng Chrome hoặc Safari.');

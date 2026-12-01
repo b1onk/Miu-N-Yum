@@ -24,7 +24,18 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "MiuNyum dùng micro để ghi đơn bằng giọng nói.",
+          "speechRecognitionPermission": "MiuNyum chuyển giọng nói thành chữ để ghi đơn hàng.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox",
+            "com.google.android.as"
+          ]
+        }
+      ]
     ],
     "scheme": "miunyum",
     "backgroundColor": "#fbf8ea",

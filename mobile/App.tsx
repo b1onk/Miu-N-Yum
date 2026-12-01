@@ -6,6 +6,13 @@ import { WebView, type WebViewMessageEvent, type WebViewNavigation } from 'react
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as Print from 'expo-print';
+import type { ExpoSpeechRecognitionOptions } from 'expo-speech-recognition';
+
+// Nhận giọng nói bằng bộ nhận của điện thoại (Google trên Android, Apple trên iOS): WebView không có
+// SpeechRecognition như trình duyệt. Bản app build trước khi thêm thư viện này không có phần native
+// → nạp có kiểm tra, thiếu thì web tự báo không dùng được (cập nhật OTA không làm app cũ bị lỗi).
+let Speech: typeof import('expo-speech-recognition').ExpoSpeechRecognitionModule | null = null;
+try { Speech = require('expo-speech-recognition').ExpoSpeechRecognitionModule; } catch { Speech = null; }
 
 // App mobile = bản web MiuNyum chạy trong WebView, nên giao diện và chức năng luôn giống hệt web.
 // Mặc định mở bản web đã deploy trên Netlify → dùng được ở bất kỳ mạng nào (Wi-Fi, 4G), không cần máy tính.
@@ -20,6 +27,52 @@ const ORIGIN = WEB_URL.match(/^https?:\/\/[^/]+/i)?.[0].toLowerCase() ?? WEB_URL
 // Màu nền mặc định của web (themeColor trong app/layout.tsx) – dùng trước khi trang báo màu thật
 const LIGHT = '#fbf8ea';
 const DARK = '#1b1714';
+
+/**
+ * SpeechRecognition giả cho trang web, cùng cách dùng với của trình duyệt (start/stop/abort, onresult…),
+ * nên phần ghi đơn bằng giọng nói của web chạy y nguyên. Lệnh gửi sang app, app nhận giọng nói bằng
+ * bộ nhận của điện thoại rồi gửi kết quả lại qua window.__miuSpeechEvent.
+ * Mỗi phiên có số riêng: sự kiện muộn của phiên cũ (đã huỷ) bị bỏ qua, không phá phiên mới.
+ */
+const SPEECH_SHIM = !Speech ? '' : `
+  var active = null, seq = 0;
+  function Rec() {
+    this.lang = 'vi-VN'; this.continuous = false; this.interimResults = false; this.maxAlternatives = 1;
+    this.contextualStrings = null;
+    this.onstart = this.onspeechstart = this.onresult = this.onerror = this.onend = null;
+    this._results = []; this._id = 0;
+  }
+  Rec.prototype._finish = function (err) {
+    var self = this;
+    if (active === self) active = null;
+    setTimeout(function () { if (err && self.onerror) self.onerror({ error: err }); if (self.onend) self.onend(); }, 0);
+  };
+  Rec.prototype.start = function () {
+    if (active && active !== this) active._finish('aborted');
+    active = this; this._results = []; this._id = ++seq;
+    post({ type: 'speech', cmd: 'start', id: this._id, lang: this.lang, continuous: !!this.continuous, interim: !!this.interimResults,
+      alts: this.maxAlternatives || 1, hints: (this.contextualStrings || []).slice(0, 100) });
+  };
+  Rec.prototype.stop = function () { if (active === this) post({ type: 'speech', cmd: 'stop', id: this._id }); };
+  Rec.prototype.abort = function () { if (active === this) { post({ type: 'speech', cmd: 'abort', id: this._id }); this._finish('aborted'); } };
+  window.__miuSpeechEvent = function (ev) {
+    var r = active;
+    if (!r || ev.id !== r._id) return;
+    if (ev.type === 'start') { if (r.onstart) r.onstart(); }
+    else if (ev.type === 'speechstart') { if (r.onspeechstart) r.onspeechstart(); }
+    else if (ev.type === 'result') {
+      var item = ev.alts.map(function (a) { return { transcript: a.transcript, confidence: a.confidence > 0 ? a.confidence : 0 }; });
+      item.isFinal = !!ev.isFinal;
+      var last = r._results[r._results.length - 1];
+      if (last && !last.isFinal) r._results[r._results.length - 1] = item; else r._results.push(item);
+      if (r.onresult) r.onresult({ results: r._results, resultIndex: r._results.length - 1 });
+    }
+    else if (ev.type === 'error') { if (r.onerror) r.onerror({ error: ev.error }); }
+    else if (ev.type === 'end') { active = null; if (r.onend) r.onend(); }
+  };
+  window.SpeechRecognition = window.webkitSpeechRecognition = Rec;
+  window.__miuNativeSpeech = true;
+`;
 
 /**
  * Chạy bên trong trang web. WebView không tự làm được 4 việc mà trình duyệt làm:
@@ -87,6 +140,7 @@ const BRIDGE = `(function () {
   window.addEventListener('load', report);
   setInterval(report, 1000);
   report();
+${SPEECH_SHIM}
 })(); true;`;
 
 type BridgeMessage =
@@ -94,7 +148,80 @@ type BridgeMessage =
   | { type: 'download'; name: string; mime: string; base64: string }
   | { type: 'print'; html: string }
   | { type: 'back' }
-  | { type: 'error'; message: string };
+  | { type: 'error'; message: string }
+  | SpeechCmd;
+
+type SpeechCmd =
+  | { type: 'speech'; cmd: 'start'; id: number; lang: string; continuous: boolean; interim: boolean; alts: number; hints: string[] }
+  | { type: 'speech'; cmd: 'stop' | 'abort'; id: number };
+type StartCmd = Extract<SpeechCmd, { cmd: 'start' }>;
+
+// Mã lỗi của điện thoại → mã lỗi của trình duyệt mà web đã biết xử lý
+const SPEECH_ERROR: Record<string, string> = {
+  'speech-timeout': 'no-speech', interrupted: 'aborted', client: 'aborted',
+  busy: 'network', 'too-many-requests': 'network', unknown: 'aborted',
+};
+
+/** Nhận giọng nói bằng điện thoại cho trang web. Điện thoại chỉ chạy 1 phiên: bật phiên mới thì huỷ phiên cũ,
+ *  đợi nó tắt hẳn rồi mới bật, sự kiện gửi kèm số phiên để web bỏ qua sự kiện muộn của phiên cũ. */
+function useNativeSpeech(web: React.RefObject<WebView<object> | null>) {
+  const s = useRef({ running: 0, busy: false, pending: null as StartCmd | null });
+  const toWeb = useCallback((ev: object) => {
+    // Ký tự xuống dòng Unicode U+2028/2029 làm hỏng mã JS chèn vào trang: đổi sang dạng thoát
+    const json = JSON.stringify(ev).split(String.fromCharCode(0x2028)).join(String.fromCharCode(92) + 'u2028').split(String.fromCharCode(0x2029)).join(String.fromCharCode(92) + 'u2029');
+    web.current?.injectJavaScript(`window.__miuSpeechEvent && window.__miuSpeechEvent(${json}); true;`);
+  }, [web]);
+
+  const begin = useCallback(async (cmd: StartCmd) => {
+    if (!Speech) return;
+    const perm = await Speech.requestPermissionsAsync().catch(() => ({ granted: false }));
+    if (!perm.granted) { toWeb({ type: 'error', id: cmd.id, error: 'not-allowed' }); toWeb({ type: 'end', id: cmd.id }); return; }
+    if (s.current.pending && s.current.pending.id !== cmd.id) return; // đã có lệnh mới hơn
+    s.current.pending = null;
+    s.current.running = cmd.id;
+    s.current.busy = true;
+    const opts: ExpoSpeechRecognitionOptions = {
+      lang: cmd.lang || 'vi-VN', interimResults: cmd.interim, continuous: cmd.continuous,
+      maxAlternatives: Math.max(1, Math.min(cmd.alts, 5)), contextualStrings: cmd.hints, addsPunctuation: false,
+    };
+    try { Speech.start(opts); } catch (e) {
+      s.current.busy = false;
+      toWeb({ type: 'error', id: cmd.id, error: 'service-not-allowed' });
+      toWeb({ type: 'end', id: cmd.id });
+      console.warn('speech start', e);
+    }
+  }, [toWeb]);
+
+  useEffect(() => {
+    if (!Speech) return;
+    const id = () => s.current.running;
+    const subs = [
+      Speech.addListener('start', () => toWeb({ type: 'start', id: id() })),
+      Speech.addListener('speechstart', () => toWeb({ type: 'speechstart', id: id() })),
+      Speech.addListener('result', (e) => toWeb({
+        type: 'result', id: id(), isFinal: e.isFinal, alts: e.results.map((r) => ({ transcript: r.transcript, confidence: r.confidence })),
+      })),
+      Speech.addListener('error', (e) => toWeb({ type: 'error', id: id(), error: SPEECH_ERROR[e.error] ?? e.error })),
+      Speech.addListener('end', () => {
+        s.current.busy = false;
+        toWeb({ type: 'end', id: id() });
+        const next = s.current.pending;
+        if (next) begin(next);
+      }),
+    ];
+    return () => { subs.forEach((x) => x.remove()); Speech?.abort(); };
+  }, [toWeb, begin]);
+
+  return useCallback((cmd: SpeechCmd) => {
+    if (!Speech) return;
+    if (cmd.cmd === 'start') {
+      if (s.current.busy) { s.current.pending = cmd; Speech.abort(); } // đợi phiên cũ tắt hẳn
+      else { s.current.pending = cmd; begin(cmd); }
+    } else if (cmd.id === s.current.running && s.current.busy) {
+      if (cmd.cmd === 'stop') Speech.stop(); else Speech.abort();
+    } else if (s.current.pending?.id === cmd.id) s.current.pending = null; // huỷ trước khi kịp bật
+  }, [begin]);
+}
 
 export default function App() {
   return (
@@ -119,6 +246,7 @@ function Shell() {
   const pageLoaded = useRef(false);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const speech = useNativeSpeech(web);
 
   // Nút Back của Android: đóng hộp thoại → lùi trang trong web → hết trang mới thoát app
   const goBack = useCallback(() => {
@@ -166,6 +294,8 @@ function Shell() {
         await Print.printAsync({ html: msg.html });
       } else if (msg.type === 'back') {
         goBack();
+      } else if (msg.type === 'speech') {
+        speech(msg);
       } else if (msg.type === 'error') {
         Alert.alert('Không tải được file', msg.message);
       }
@@ -174,7 +304,7 @@ function Shell() {
       // Người dùng tự đóng hộp thoại in / chia sẻ thì không cần báo lỗi
       if (!/cancel|dismiss|huỷ|hủy/i.test(text)) Alert.alert('Có lỗi xảy ra', text);
     }
-  }, [goBack]);
+  }, [goBack, speech]);
 
   const onFail = useCallback(() => { pageLoaded.current = false; canGoBack.current = false; setFailed(true); }, []);
   const retry = useCallback(() => { setReady(false); setFailed(false); setAttempt((n) => n + 1); }, []);

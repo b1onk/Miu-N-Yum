@@ -11,6 +11,8 @@ export interface Alt { transcript: string; confidence: number }
 export interface SpeechResult { isFinal: boolean; length: number; [i: number]: Alt }
 export interface Recognizer {
   lang: string; continuous: boolean; interimResults: boolean; maxAlternatives: number;
+  /** Từ gợi ý (tên món): app điện thoại dùng để nghe đúng tên món hơn; trình duyệt bỏ qua. */
+  contextualStrings?: string[];
   start(): void; stop(): void; abort(): void;
   onstart: (() => void) | null;
   onspeechstart: (() => void) | null;
@@ -69,7 +71,7 @@ export class SpeechSession {
   private text = '';
   private unclear: string[] = [];
 
-  constructor(private Ctor: RecognizerCtor, private on: SessionEvents, private pick?: (r: SpeechResult) => Alt) {}
+  constructor(private Ctor: RecognizerCtor, private on: SessionEvents, private pick?: (r: SpeechResult) => Alt, private hints?: () => string[]) {}
 
   get active() { return this.want || !!this.rec; }
 
@@ -119,6 +121,8 @@ export class SpeechSession {
     r.continuous = true;
     r.interimResults = true;
     r.maxAlternatives = this.pick ? 5 : 1;
+    const hints = this.hints?.();
+    if (hints?.length) r.contextualStrings = hints.slice(0, 100);
     const mine = () => this.rec === r;
     r.onstart = () => { if (mine()) this.on.state({ listening: true, hearing: false }); };
     r.onspeechstart = () => { if (mine()) this.on.state({ listening: true, hearing: true }); };

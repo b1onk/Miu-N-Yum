@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { clientIp, withAuth } from '@/lib/api';
-import { aiConfig } from '@/lib/ai';
+import { aiConfig, aiReady } from '@/lib/ai';
 import { GUEST_AI, guestQuota } from '@/lib/guest/quota';
 
 // GET /api/ai/status — đã cấu hình AI chưa (không trả về key)
@@ -8,5 +8,10 @@ import { GUEST_AI, guestQuota } from '@/lib/guest/quota';
 export const GET = withAuth(async (req, { user }) => {
   const c = aiConfig();
   const guest = user.guest ? { ...(await guestQuota(user.sid, clientIp(req))), max_question: GUEST_AI.maxQuestion } : undefined;
-  return NextResponse.json({ configured: !!c.apiKey, model: c.model, provider: new URL(c.baseUrl).hostname, guest });
+  const main = c.apiKey ? { model: c.model, provider: new URL(c.baseUrl).hostname } : c.backup && { model: c.backup.model, provider: new URL(c.backup.baseUrl).hostname };
+  return NextResponse.json({
+    configured: aiReady(c), ...main,
+    backup: c.apiKey && c.backup ? { model: c.backup.model, provider: new URL(c.backup.baseUrl).hostname } : null,
+    guest,
+  });
 });

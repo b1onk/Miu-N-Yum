@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { ApiError, clientIp, withAuth } from '@/lib/api';
 import { aiConfig } from '@/lib/ai';
+
+const GEMINI_HOST = 'https://generativelanguage.googleapis.com';
 import { query, type RowDataPacket } from '@/lib/db';
 import { consume, waitText } from '@/lib/ratelimit';
 
@@ -8,6 +10,7 @@ import { consume, waitText } from '@/lib/ratelimit';
 // Dự phòng khi máy / trình duyệt không có nhận giọng nói sẵn: gửi file ghi âm lên dịch vụ chuyển giọng nói.
 //  1. Whisper của nhà cung cấp AI (AI_API_KEY, Groq có gói miễn phí)
 //  2. Hỏng / hết lượt / không ra chữ → ElevenLabs Scribe (ELEVENLABS_API_KEY), nghe chỗ ồn tốt hơn
+//  3. Vẫn hỏng → Gemini (AI_BACKUP_API_KEY, khi nhà cung cấp dự phòng là Gemini)
 const MAX_BYTES = 8 * 1024 * 1024;
 const TIMEOUT_MS = 30_000;
 
@@ -18,7 +21,8 @@ class SttError extends Error { constructor(public status: number, message: strin
 export const POST = withAuth(async (req, { user }) => {
   const cfg = aiConfig();
   const eleven = process.env.ELEVENLABS_API_KEY;
-  if (!cfg.apiKey && !eleven) throw new ApiError(501, 'Chưa cấu hình AI_API_KEY / ELEVENLABS_API_KEY nên không chuyển giọng nói thành chữ được.');
+  const gemini = cfg.backup && cfg.backup.baseUrl.startsWith(GEMINI_HOST) ? cfg.backup.apiKey : '';
+  if (!cfg.apiKey && !eleven && !gemini) throw new ApiError(501, 'Chưa cấu hình AI_API_KEY / ELEVENLABS_API_KEY / AI_BACKUP_API_KEY nên không chuyển giọng nói thành chữ được.');
   // Khách trải nghiệm: ít lượt hơn, tính theo phiên + IP + tổng mọi khách trong ngày
   const DAY = 24 * 3600_000;
   const wait = await consume(user.guest
@@ -40,6 +44,7 @@ export const POST = withAuth(async (req, { user }) => {
   const providers: Array<[string, () => Promise<Result>]> = [];
   if (cfg.apiKey) providers.push(['whisper', () => whisper(cfg.baseUrl, cfg.apiKey!, audio, file, menu)]);
   if (eleven) providers.push(['elevenlabs', () => elevenLabs(eleven, audio, file)]);
+  if (gemini) providers.push(['gemini', () => geminiStt(gemini, audio, menu)]);
 
   let last: SttError | null = null;
   let empty = false;
@@ -132,4 +137,30 @@ async function elevenLabs(key: string, audio: Blob, file: string): Promise<Resul
   // Từ nghe kém chắc chắn → đánh dấu để người dùng xem lại
   const weak = words.filter((w) => (w.logprob ?? 0) < -1.5).map((w) => w.text.trim()).filter(Boolean);
   return { text: HALLUCINATION.test(text) ? '' : text, unclear: weak.length ? [weak.join(' ')] : [] };
+}
+
+/* ---------- Gemini (dự phòng cuối) ---------- */
+const NO_SPEECH = 'KHONG_CO_GIONG_NOI';
+
+async function geminiStt(key: string, audio: Blob, menu: string[]): Promise<Result> {
+  // Gemini nhận audio/webm, audio/ogg, audio/m4a…; bản ghi mp4 của iPhone là m4a
+  const base = audio.type.split(';')[0] || 'audio/webm';
+  const mime = base === 'audio/mp4' || base === 'video/mp4' ? 'audio/m4a' : base;
+  const data = Buffer.from(await audio.arrayBuffer()).toString('base64');
+  const model = process.env.AI_BACKUP_STT_MODEL || 'gemini-flash-latest';
+  const prompt = `Chép lại nguyên văn lời nói tiếng Việt trong đoạn ghi âm đặt món này. Chỉ trả về đúng lời nói, không giải thích, không thêm chữ.
+Tên món của quán (viết đúng chính tả nếu nghe thấy): ${menu.join(', ').slice(0, 800)}
+Nếu không nghe thấy lời nói nào, trả về đúng: ${NO_SPEECH}`;
+  const res = await post(`${GEMINI_HOST}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: prompt }, { inline_data: { mime_type: mime, data } }] }],
+      generationConfig: { temperature: 0 },
+    }),
+  });
+  if (!res.ok) return failed('gemini', res);
+  const json = await res.json() as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] };
+  const text = (json.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join('').trim();
+  if (!text || text.includes(NO_SPEECH) || HALLUCINATION.test(text)) return { text: '', unclear: [] };
+  return { text, unclear: [] };
 }

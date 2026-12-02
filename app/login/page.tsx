@@ -1,9 +1,10 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Cat } from '@/components/cats';
 import { api } from '@/components/ui';
+import { endGuest, hasGuestTraces, startGuestTab } from '@/components/guest';
 
 /** Chỉ cho chuyển tới trang trong cùng tên miền.
  *  Kiểm tra bằng URL thật thay vì so chuỗi: "/\evil.com" hay "/<tab>/evil.com" đều bị trình duyệt hiểu là //evil.com. */
@@ -27,12 +28,21 @@ function LoginForm() {
   const [shy, setShy] = useState(false); // đang gõ mật khẩu: mèo che mắt
   const [busy, setBusy] = useState(false);
 
+  // Về tới trang đăng nhập = phiên trải nghiệm (nếu có) đã kết thúc: đóng tab, hết hạn, mở tab khác…
+  // → đăng xuất hẳn và xoá sạch dữ liệu trên trình duyệt
+  useEffect(() => {
+    if (!hasGuestTraces()) return;
+    endGuest();
+    fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+  }, []);
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError('');
     try {
-      await api('/api/auth/login', { method: 'POST', json: { username, password } });
+      const r = await api<{ guest?: boolean }>('/api/auth/login', { method: 'POST', json: { username, password } });
+      if (r.guest) startGuestTab();
       router.replace(safeNext(params.get('next')));
       router.refresh();
     } catch (err) {

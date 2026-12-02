@@ -5,7 +5,8 @@ import { NextResponse } from 'next/server';
 import { query, type RowDataPacket } from '@/lib/db';
 import { clientIp, errorResponse, readJson, str } from '@/lib/api';
 import { writeAudit } from '@/lib/audit';
-import { DEVICE_COOKIE, deviceCookie, sessionCookie, signDevice, verifyDevice } from '@/lib/session';
+import { DEVICE_COOKIE, deviceCookie, guestSessionCookie, sessionCookie, signDevice, signGuestSession, verifyDevice } from '@/lib/session';
+import { GUEST_NAME, GUEST_UID, isGuestLogin } from '@/lib/guest/account';
 import { createSession } from '@/lib/sessions-db';
 import { consume, refund, waitText, type Rule } from '@/lib/ratelimit';
 
@@ -40,6 +41,17 @@ export async function POST(req: Request) {
     const password = typeof body.password === 'string' ? body.password : '';
     if (!password) return NextResponse.json({ error: 'Vui lòng nhập mật khẩu.' }, { status: 400 });
     if (password.length > 200) return NextResponse.json({ error: 'Sai tên đăng nhập hoặc mật khẩu.' }, { status: 401 });
+
+    // Tài khoản trải nghiệm: không đụng database, dữ liệu nằm ở trình duyệt (lib/guest)
+    if (isGuestLogin(username, password)) {
+      if (body.client === 'mobile') {
+        return NextResponse.json({ error: 'Tài khoản trải nghiệm chỉ dùng được trên trình duyệt web.' }, { status: 403 });
+      }
+      const token = await signGuestSession({ uid: GUEST_UID, username, name: GUEST_NAME, tv: 0, sid: 'g-' + randomBytes(16).toString('hex') });
+      const res = NextResponse.json({ ok: true, guest: true });
+      res.cookies.set(guestSessionCookie(token));
+      return res;
+    }
 
     const ip = clientIp(req).slice(0, 64);
     const [user] = await query<UserRow>(

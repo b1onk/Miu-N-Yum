@@ -545,3 +545,11 @@ html,body{overflow-x:clip}
   .table-wrap{-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
   .bubble{max-width:94%}
 }
+
+/* Tài khoản trải nghiệm */
+.guest-banner{display:flex;align-items:flex-start;gap:8px;margin:16px 32px 0;max-width:1116px;padding:8px 12px;border-radius:var(--radius-sm);background:var(--amber-soft);color:var(--amber);border:1px solid var(--amber-line);font-size:13px;line-height:1.45}
+.guest-banner svg{flex:none;margin-top:2px}
+@media(max-width:760px){.guest-banner{margin:10px 12px 0}}
+@media print{.guest-banner{display:none}}
+.ai-quota{font-size:12px;color:var(--muted,inherit);padding:6px 2px 0}
+.ai-quota.out{font-size:14px;font-weight:600;color:var(--amber);background:var(--amber-soft);border:1px solid var(--amber-line);border-radius:var(--radius-sm);padding:8px 12px;margin-top:6px;text-align:center}

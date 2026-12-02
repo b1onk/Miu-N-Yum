@@ -9,7 +9,7 @@ export async function POST(req: Request) {
   let res: NextResponse = NextResponse.json({ ok: true });
   try {
     const user = await getSession();
-    if (user) {
+    if (user && !user.guest) {
       await revokeSession(user.sid);
       await writeAudit({ userId: user.uid, username: user.username, action: 'ĐĂNG XUẤT', ip: clientIp(req) });
     }

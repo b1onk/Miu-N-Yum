@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { UiProvider } from '@/components/ui';
-import { BottomNav, NewOrderButton, PageTitle, SideNav, ThemeToggle, UserBox } from '@/components/shell';
+import { BottomNav, GuestBanner, NewOrderButton, PageTitle, SideNav, ThemeToggle, UserBox } from '@/components/shell';
 import { TransferBell, TransferProvider } from '@/components/transfers';
 import { AiChatProvider } from '@/components/ai-chat';
 
@@ -26,6 +26,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               <PageTitle />
               <div className="topbar-actions"><TransferBell variant="compact" /><span className="desktop-only"><ThemeToggle compact /></span><NewOrderButton /></div>
             </header>
+            <GuestBanner />
             <div className="content">{children}</div>
           </div>
           <BottomNav />

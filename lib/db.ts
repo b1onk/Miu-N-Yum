@@ -1,5 +1,7 @@
 import 'server-only';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { isLocalDb, sslConfig } from './ssl';
+import type { Sandbox } from './guest/sandbox';
 import mysql, { type Pool, type PoolConnection, type RowDataPacket, type ResultSetHeader } from 'mysql2/promise';
 
 export const TIMEZONE = process.env.DB_TIMEZONE || '+07:00';
@@ -56,17 +58,58 @@ export function db(): Pool {
   return globalThis.__miuPool;
 }
 
+/* ---------- Tài khoản trải nghiệm ----------
+ * Trong lúc chạy request của khách trải nghiệm (app/api/guest), mọi query()/execute()/transaction()
+ * chạy trên database SQLite tạm dựng từ localStorage của khách (lib/guest/sandbox.ts), không chạm MySQL.
+ * Chỉ realQuery()/realExecute() (giới hạn lượt, lượt AI) đi thẳng tới database thật. */
+const sandboxStore = new AsyncLocalStorage<Sandbox>();
+export const runInSandbox = <T>(sb: Sandbox, fn: () => Promise<T>) => sandboxStore.run(sb, fn);
+export const inSandbox = () => !!sandboxStore.getStore();
+
+/** Kết nối giả giống PoolConnection (query trả [rows, fields]) cho code viết theo mysql2. */
+function sandboxConn(sb: Sandbox): PoolConnection {
+  const q = async (sql: string | { sql: string }, params?: unknown[]) =>
+    [sb.run(typeof sql === 'string' ? sql : sql.sql, params ?? []), []];
+  return { query: q, execute: q, beginTransaction: async () => sb.begin(), commit: async () => sb.commit(),
+    rollback: async () => sb.rollback(), release: () => {} } as unknown as PoolConnection;
+}
+
 export async function query<T extends RowDataPacket>(sql: string, params: unknown[] = []): Promise<T[]> {
+  const sb = sandboxStore.getStore();
+  if (sb) return sb.run(sql, params) as T[];
+  return realQuery<T>(sql, params);
+}
+
+export async function execute(sql: string, params: unknown[] = []): Promise<ResultSetHeader> {
+  const sb = sandboxStore.getStore();
+  if (sb) return sb.run(sql, params) as unknown as ResultSetHeader;
+  return realExecute(sql, params);
+}
+
+/** Luôn dùng database thật, kể cả trong request của khách trải nghiệm. */
+export async function realQuery<T extends RowDataPacket>(sql: string, params: unknown[] = []): Promise<T[]> {
   const [rows] = await db().query<T[]>(sql, params);
   return rows;
 }
 
-export async function execute(sql: string, params: unknown[] = []): Promise<ResultSetHeader> {
+export async function realExecute(sql: string, params: unknown[] = []): Promise<ResultSetHeader> {
   const [res] = await db().query<ResultSetHeader>(sql, params);
   return res;
 }
 
 export async function transaction<T>(fn: (conn: PoolConnection) => Promise<T>): Promise<T> {
+  const sb = sandboxStore.getStore();
+  if (sb) {
+    sb.begin();
+    try {
+      const result = await fn(sandboxConn(sb));
+      sb.commit();
+      return result;
+    } catch (err) {
+      sb.rollback();
+      throw err;
+    }
+  }
   const conn = await db().getConnection();
   try {
     await conn.beginTransaction();

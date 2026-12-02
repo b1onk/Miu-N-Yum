@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { readJson, str, withAuth } from '@/lib/api';
+import { clientIp, readJson, str, withAuth } from '@/lib/api';
 import { ask } from '@/lib/ai';
 
 // POST /api/ai/ask { question, history?: [{ role: 'user' | 'assistant', content }] }
@@ -12,5 +12,6 @@ export const POST = withAuth(async (req, { user }) => {
     .slice(-6)
     // Chỉ dùng câu hỏi trước làm ngữ cảnh → cắt ngắn, tránh gửi body khổng lồ
     .map((h) => ({ role: h.role, content: h.content.slice(0, 500) }));
-  return NextResponse.json(await ask(user.uid, question, history));
+  const guest = user.guest ? { sid: user.sid, ip: clientIp(req) } : undefined;
+  return NextResponse.json(await ask(user.uid, question, history, guest));
 }, { audit: false });

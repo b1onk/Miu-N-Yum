@@ -7,7 +7,9 @@ import { Icon } from './icons';
 import { Empty, HttpError, api, useApi, useMe } from './ui';
 
 interface Msg { role: 'user' | 'assistant'; content: string; meta?: AiAnswer; error?: boolean; limited?: boolean }
-interface AiStatus { configured: boolean; model: string; provider: string }
+/** guest: chỉ có ở tài khoản trải nghiệm — hạn mức token AI (left = 0 → hết lượt). */
+interface GuestQuota { limit: number; used: number; left: number; max_question?: number }
+interface AiStatus { configured: boolean; model: string; provider: string; guest?: GuestQuota }
 
 const SUGGEST = [
   'Món nào đang là trend tháng này?',
@@ -68,6 +70,8 @@ interface ChatCtx {
   /** Số khung chat đầy đủ đang hiện trên trang (tab AI ở Cố vấn) — khi > 0 thì ẩn bong bóng. */
   inline: number;
   setInline: (fn: (n: number) => number) => void;
+  /** Hạn mức mới nhất sau mỗi câu hỏi của khách trải nghiệm (ghi đè số lúc tải /api/ai/status). */
+  quota: GuestQuota | null;
 }
 const Ctx = createContext<ChatCtx | null>(null);
 
@@ -82,6 +86,7 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
   const [chat, setChat] = useState<Chat>(() => blank(''));
   const [busy, setBusy] = useState(false);
   const [inline, setInline] = useState(0);
+  const [quota, setQuota] = useState<GuestQuota | null>(null);
   const busyRef = useRef(false);
   const chatRef = useRef(chat);
   chatRef.current = chat;
@@ -141,8 +146,11 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
     try {
       const r = await api<AiAnswer>('/api/ai/ask', { method: 'POST', json: { question, history } });
       add({ role: 'assistant', content: r.answer, meta: r });
+      if (r.quota) setQuota(r.quota);
     } catch (e) {
       const limited = e instanceof HttpError && e.status === 429;
+      // 402: tài khoản trải nghiệm đã dùng hết hạn mức token
+      if (e instanceof HttpError && e.status === 402) setQuota((q) => ({ limit: q?.limit ?? 0, used: q?.limit ?? 0, left: 0 }));
       add({ role: 'assistant', content: (e as Error).message, error: true, limited });
     } finally {
       busyRef.current = false;
@@ -152,7 +160,7 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
   const clear = useCallback(() => { if (!busyRef.current) setChat((c) => blank(c.user)); }, []);
 
   return (
-    <Ctx.Provider value={{ msgs: chat.msgs, restored: chat.restored, busy, send, clear, inline, setInline }}>
+    <Ctx.Provider value={{ msgs: chat.msgs, restored: chat.restored, busy, send, clear, inline, setInline, quota }}>
       {children}
       <ChatBubble />
     </Ctx.Provider>
@@ -177,8 +185,11 @@ function Rich({ text }: { text: string }) {
 
 /** Danh sách tin nhắn + ô nhập. Dùng cho cả khung đầy đủ và bong bóng nổi. */
 function Conversation({ status, inputRef, compact }: { status: AiStatus; inputRef?: RefObject<HTMLInputElement | null>; compact?: boolean }) {
-  const { msgs, busy, send } = useChat();
+  const { msgs, busy, send, quota } = useChat();
   const [input, setInput] = useState('');
+  const guest = status.guest ? { ...status.guest, ...quota } : null;
+  const outOfQuota = !!guest && guest.left <= 0;
+  const canAsk = status.configured && !outOfQuota;
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, [msgs, busy]);
 
@@ -196,7 +207,7 @@ function Conversation({ status, inputRef, compact }: { status: AiStatus; inputRe
             <Cat pose="wave" coat="den" size={84} /><div className="hint">Meo! Mình trả lời từ số liệu của quán. Thử hỏi:</div>
             <div className="chip-list">
               {(compact ? SUGGEST.slice(0, 4) : SUGGEST).map((s) => (
-                <button key={s} type="button" className="suggest" disabled={!status.configured} onClick={() => submit(s)}>{s}</button>
+                <button key={s} type="button" className="suggest" disabled={!canAsk} onClick={() => submit(s)}>{s}</button>
               ))}
             </div>
           </div>
@@ -230,11 +241,15 @@ function Conversation({ status, inputRef, compact }: { status: AiStatus; inputRe
         <div ref={end} />
       </div>
 
-      <form className="chat-input" onSubmit={(e) => { e.preventDefault(); submit(input); }}>
-        <input ref={inputRef} className="input" placeholder={compact ? 'Hỏi về doanh thu, món, kho…' : 'Hỏi về doanh thu, món, feedback, nhập kho, dự báo…'}
-          maxLength={500} aria-label="Câu hỏi cho trợ lý AI" enterKeyHint="send"
-          value={input} onChange={(e) => setInput(e.target.value)} disabled={!status.configured} />
-        <button className="btn primary" type="submit" disabled={busy || !input.trim() || !status.configured}>Gửi</button>
+      {guest && (outOfQuota
+        ? <div className="ai-quota out" role="status">Đã hết lượt trải nghiệm.</div>
+        : <div className="ai-quota">Trải nghiệm AI: còn khoảng {guest.left.toLocaleString('vi-VN')} token · mỗi câu hỏi tối đa {guest.max_question ?? 200} ký tự</div>)}
+      <form className="chat-input" onSubmit={(e) => { e.preventDefault(); if (canAsk) submit(input); }}>
+        <input ref={inputRef} className="input"
+          placeholder={outOfQuota ? 'Đã hết lượt trải nghiệm' : compact ? 'Hỏi về doanh thu, món, kho…' : 'Hỏi về doanh thu, món, feedback, nhập kho, dự báo…'}
+          maxLength={guest ? guest.max_question ?? 200 : 500} aria-label="Câu hỏi cho trợ lý AI" enterKeyHint="send"
+          value={input} onChange={(e) => setInput(e.target.value)} disabled={!canAsk} />
+        <button className="btn primary" type="submit" disabled={busy || !input.trim() || !canAsk}>Gửi</button>
       </form>
     </>
   );

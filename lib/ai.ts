@@ -3,6 +3,10 @@ import { ApiError } from './api';
 import { corpus, corpusVersion, fold, inScope, search, ungroundedNumbers, type Doc } from './rag';
 import type { AiAnswer } from './types';
 import { consume, waitText } from './ratelimit';
+import { GUEST_AI, assertGuestQuota, guestQuota, spendGuestTokens } from './guest/quota';
+
+/** Khách trải nghiệm: sid của phiên + IP, dùng để trừ hạn mức token (lib/guest/quota.ts). */
+export interface GuestAsk { sid: string; ip: string }
 
 /* =====================================================================
  * Trợ lý AI dùng API dạng OpenAI-compatible (mặc định Groq — có gói miễn phí).
@@ -53,13 +57,14 @@ Rules:
 const isGptOss = (m: string) => m.includes('gpt-oss');
 
 /** Chỉ giữ tài liệu đủ liên quan để không tốn token cho đoạn thừa. */
-function pack(hits: Doc[]): { text: string; used: Doc[] } {
+function pack(hits: Doc[], budget = CONTEXT_BUDGET, maxDocs = MAX_DOCS): { text: string; used: Doc[] } {
   const used: Doc[] = [];
   let text = '';
   for (const d of hits) {
-    if (used.length >= MAX_DOCS) break;
-    const block = `[${used.length + 1}] ${d.title}: ${d.text}\n`;
-    if (text.length + block.length > CONTEXT_BUDGET && used.length >= 1) continue; // thử đoạn ngắn hơn phía sau
+    if (used.length >= maxDocs) break;
+    let block = `[${used.length + 1}] ${d.title}: ${d.text}\n`;
+    if (text.length + block.length > budget && used.length >= 1) continue; // thử đoạn ngắn hơn phía sau
+    if (block.length > budget) block = block.slice(0, budget) + '…\n'; // đoạn đầu quá dài so với hạn mức khách
     used.push(d);
     text += block;
   }
@@ -78,7 +83,7 @@ const HOW_TO = /\b(lam sao|lam the nao|cach|o dau|huong dan|the nao de|bang cach
 
 /** Gọi API. Gói miễn phí giới hạn token/phút theo từng model, nên khi bị 429:
  *  chờ rồi thử lại nếu chỉ phải đợi ngắn, không thì chuyển sang model dự phòng (quota riêng). */
-async function complete(cfg: ReturnType<typeof aiConfig>, messages: { role: string; content: string }[]) {
+async function complete(cfg: ReturnType<typeof aiConfig>, messages: { role: string; content: string }[], maxTokens?: number) {
   const models = [cfg.model, ...cfg.fallback].filter((m, i, a) => m && a.indexOf(m) === i);
   let waited = false;
   for (let i = 0; i < models.length; i++) {
@@ -92,7 +97,8 @@ async function complete(cfg: ReturnType<typeof aiConfig>, messages: { role: stri
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
         body: JSON.stringify({
           model, messages, temperature: 0.1,
-          max_tokens: isGptOss(model) ? 700 : 450, // gpt-oss tính cả phần suy nghĩ vào token trả lời
+          // gpt-oss tính cả phần suy nghĩ vào token trả lời
+          max_tokens: maxTokens ? (isGptOss(model) ? maxTokens + 250 : maxTokens) : isGptOss(model) ? 700 : 450,
           ...(isGptOss(model) ? { reasoning_effort: 'low' } : {}),
         }),
         signal: ctrl.signal,
@@ -133,7 +139,7 @@ async function complete(cfg: ReturnType<typeof aiConfig>, messages: { role: stri
 }
 
 // Giới hạn số câu hỏi mỗi người dùng (tránh hết quota miễn phí). Lưu trong DB → dùng chung mọi instance.
-async function rateLimit(uid: number) {
+async function rateLimit(uid: number | string) {
   const wait = await consume([
     { key: `ai:min:${uid}`, limit: 8, windowMs: 60_000 },
     { key: `ai:day:${uid}`, limit: 300, windowMs: 24 * 60 * 60_000 },
@@ -141,10 +147,12 @@ async function rateLimit(uid: number) {
   if (wait) throw new ApiError(429, `Bạn hỏi hơi nhiều, đợi khoảng ${waitText(wait)} rồi hỏi tiếp nhé.`);
 }
 
-export async function ask(uid: number, question: string, history: { role: 'user' | 'assistant'; content: string }[]): Promise<AiAnswer> {
+export async function ask(uid: number, question: string, history: { role: 'user' | 'assistant'; content: string }[], guest?: GuestAsk): Promise<AiAnswer> {
   const cfg = aiConfig();
-  const q = question.trim().slice(0, 500);
+  const q = question.trim().slice(0, guest ? GUEST_AI.maxQuestion : 500);
   if (!q) throw new ApiError(400, 'Hãy nhập câu hỏi.');
+  // Hết hạn mức thì dừng ngay, kể cả câu hỏi không tốn token
+  const quota = guest ? await assertGuestQuota(guest.sid, guest.ip) : undefined;
 
   const docs = await corpus();
   // Câu hỏi nối tiếp ("còn tuần trước thì sao?") → tìm theo cả câu hỏi trước đó
@@ -167,18 +175,18 @@ export async function ask(uid: number, question: string, history: { role: 'user'
   // 2) Đã có người hỏi y hệt khi dữ liệu chưa đổi → dùng lại, 0 token
   const isFollow = !!prevUser && q.length < 80;
   const key = cacheKey(q, isFollow ? prevUser : '', corpusVersion());
-  const hit = answerCache().get(key);
+  const hit = guest ? undefined : answerCache().get(key); // dữ liệu khách là riêng → không dùng cache chung
   if (hit) return { ...hit.ans, cached: true, usage: { prompt: 0, completion: 0, total: 0 } };
 
   if (!cfg.apiKey) throw new ApiError(503, 'Chưa cấu hình AI_API_KEY. Tạo key miễn phí tại console.groq.com rồi thêm vào .env (xem .env.example).');
-  await rateLimit(uid);
+  await rateLimit(guest ? `guest:${guest.sid}` : uid);
 
   // 3) Chỉ gửi tài liệu đủ liên quan; thêm "tổng quan tháng" chỉ khi không tìm được gì rõ ràng
   const top = hits[0]?.score ?? 0;
   const relevant = hits.filter((h) => h.score >= top * RELEVANCE).map((h) => h.doc);
   if (top < 3) relevant.push(...docs.filter((d) => d.core && d.kind !== 'meta'));
   const ordered = relevant.filter((d, i, arr) => arr.findIndex((x) => x.id === d.id) === i);
-  const { text: context, used } = pack(ordered);
+  const { text: context, used } = guest ? pack(ordered, GUEST_AI.contextBudget, GUEST_AI.maxDocs) : pack(ordered);
 
   // Câu nối tiếp chỉ cần câu hỏi trước (dữ liệu được tìm lại), không gửi lại cả câu trả lời
   const today = docs.find((d) => d.id === 'today')?.text.match(/\d{2}\/\d{2}\/\d{4}/)?.[0] ?? '';
@@ -187,13 +195,18 @@ export async function ask(uid: number, question: string, history: { role: 'user'
     { role: 'user', content: `DATA:\n${context}${isFollow ? `\nCâu trước: ${prevUser.slice(0, 200)}` : ''}\nCâu hỏi: ${q}` },
   ];
 
-  const { content, model, usage } = await complete(cfg, messages);
+  // Khách: câu trả lời không được vượt số token còn lại
+  const maxTokens = guest ? Math.max(80, Math.min(GUEST_AI.maxTokens(), quota!.left)) : undefined;
+  const { content, model, usage } = await complete(cfg, messages, maxTokens);
+  // Nhà cung cấp không trả usage → ước lượng (≈ 3 ký tự / token) để vẫn trừ hạn mức
+  if (guest) await spendGuestTokens(guest.sid, guest.ip, usage.total || maxTokens! + Math.ceil((context.length + q.length) / 3));
+  const quotaAfter = guest ? await guestQuota(guest.sid, guest.ip) : undefined;
   let answer = content.trim();
   // Một số model trả kèm phần suy nghĩ <think>…</think>
   answer = answer.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
 
   if (!answer || answer.includes(OUT)) {
-    return { answer: REFUSAL, sources: [], out_of_scope: true, grounded: true, warnings: [], model: cfg.model };
+    return { answer: REFUSAL, sources: [], out_of_scope: true, grounded: true, warnings: [], model: cfg.model, quota: quotaAfter };
   }
 
   // Hậu kiểm nguồn và số liệu
@@ -220,9 +233,10 @@ export async function ask(uid: number, question: string, history: { role: 'user'
     warnings,
     model,
     usage,
+    quota: quotaAfter,
   };
   // Chỉ cache câu trả lời sạch (không cảnh báo)
-  if (!warnings.length) {
+  if (!warnings.length && !guest) {
     const cache = answerCache();
     if (cache.size > 300) cache.delete(cache.keys().next().value!);
     cache.set(key, { at: Date.now(), ans: result });

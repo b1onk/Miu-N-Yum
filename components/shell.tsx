@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation';
 import { Cat, PetCat } from './cats';
 import { Icon, type IconName } from './icons';
 import { Modal, monthStartIso, prefetchApi, todayIso, useMe } from './ui';
+import { installGuestDownloads, isGuestTab } from './guest';
 
 // data(): các API trang đó gọi lúc mở, để tải trước khi rê chuột / chạm vào tab
 const range = () => `from=${monthStartIso()}&to=${todayIso()}`;
@@ -105,6 +106,24 @@ export function NewOrderButton() {
   const path = usePathname();
   if (path === '/orders/new' || path.endsWith('/edit')) return null;
   return <Link href="/orders/new" className="btn primary desktop-only"><Icon name="plus" size={17} strokeWidth={2.6} />Tạo đơn</Link>;
+}
+
+/** Dải thông báo của tài khoản trải nghiệm + cho link tải file (Excel, JSON) chạy trên dữ liệu của khách. */
+export function GuestBanner() {
+  const me = useMe();
+  const [tab, setTab] = useState(false);
+  useEffect(() => {
+    if (!isGuestTab()) return;
+    setTab(true);
+    return installGuestDownloads();
+  }, []);
+  if (!tab || !me?.guest) return null;
+  return (
+    <div className="guest-banner" role="note">
+      <Icon name="star" size={16} />
+      <span><b>Tài khoản trải nghiệm.</b> Dữ liệu mẫu chỉ lưu trên trình duyệt này, tự xoá khi đăng xuất hoặc đóng trang.</span>
+    </div>
+  );
 }
 
 /** Chân sidebar: mèo ngủ + tài khoản, bấm để vào Cài đặt. */

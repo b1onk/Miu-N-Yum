@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { ApiError, withAuth } from '@/lib/api';
+import { ApiError, clientIp, withAuth } from '@/lib/api';
 import { aiConfig } from '@/lib/ai';
 import { query, type RowDataPacket } from '@/lib/db';
 import { consume, waitText } from '@/lib/ratelimit';
@@ -12,7 +12,13 @@ const MAX_BYTES = 8 * 1024 * 1024;
 export const POST = withAuth(async (req, { user }) => {
   const cfg = aiConfig();
   if (!cfg.apiKey) throw new ApiError(501, 'Chưa cấu hình AI_API_KEY nên không chuyển giọng nói thành chữ được.');
-  const wait = await consume([{ key: `stt:${user.uid}`, limit: 40, windowMs: 3600_000 }]);
+  // Khách trải nghiệm: ít lượt hơn, tính theo phiên + IP + tổng mọi khách trong ngày
+  const DAY = 24 * 3600_000;
+  const wait = await consume(user.guest
+    ? [{ key: `stt:g:${user.sid}`, limit: 8, windowMs: DAY }, { key: `stt:gip:${clientIp(req).slice(0, 64)}`, limit: 15, windowMs: DAY },
+       { key: 'stt:gall', limit: 300, windowMs: DAY }]
+    : [{ key: `stt:${user.uid}`, limit: 40, windowMs: 3600_000 }]);
+  if (wait && user.guest) throw new ApiError(402, 'Đã hết lượt trải nghiệm ghi âm.');
   if (wait) throw new ApiError(429, `Đã ghi âm quá nhiều lần, thử lại sau ${waitText(wait)}.`);
 
   const form = await req.formData().catch(() => null);

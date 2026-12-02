@@ -17,6 +17,8 @@ export interface SessionPayload {
   tv: number;
   /** Mã phiên trong bảng sessions. Đăng xuất = xoá dòng này → token hết hiệu lực ngay. */
   sid: string;
+  /** Tài khoản trải nghiệm (lib/guest): không có dòng trong bảng sessions, dữ liệu nằm ở trình duyệt. */
+  guest?: boolean;
 }
 
 function secretKey(): Uint8Array {
@@ -53,8 +55,12 @@ export const signSession = (payload: SessionPayload) => sign({ ...payload }, SES
 export async function verifySession(token: string | undefined): Promise<SessionPayload | null> {
   const p = await verify(token, SESSION_AUD);
   if (!p || typeof p.uid !== 'number' || typeof p.username !== 'string' || typeof p.tv !== 'number' || typeof p.sid !== 'string') return null;
-  return { uid: p.uid, username: p.username, name: String(p.name ?? ''), tv: p.tv, sid: p.sid };
+  return { uid: p.uid, username: p.username, name: String(p.name ?? ''), tv: p.tv, sid: p.sid, ...(p.guest === true ? { guest: true } : {}) };
 }
+
+/** Phiên trải nghiệm: hết hạn sau GUEST_SESSION_HOURS giờ (mặc định 6). */
+export const GUEST_MAX_AGE = 60 * 60 * Math.min(48, Math.max(1, Number(process.env.GUEST_SESSION_HOURS) || 6));
+export const signGuestSession = (payload: Omit<SessionPayload, 'guest'>) => sign({ ...payload, guest: true }, SESSION_AUD, GUEST_MAX_AGE);
 
 /* ---------- Thiết bị tin cậy ----------
  * Máy từng đăng nhập thành công được cấp cookie riêng, có bộ đếm đăng nhập sai riêng.
@@ -81,6 +87,11 @@ const base = () => ({ httpOnly: true, sameSite: 'lax' as const, secure: process.
 /** Tuỳ chọn cookie phiên dùng chung cho đăng nhập / đổi mật khẩu. */
 export function sessionCookie(token: string) {
   return { ...base(), name: SESSION_COOKIE, value: token, path: '/', maxAge: SESSION_MAX_AGE };
+}
+
+/** Cookie phiên trải nghiệm: không đặt maxAge → trình duyệt tự xoá khi đóng. */
+export function guestSessionCookie(token: string) {
+  return { ...base(), name: SESSION_COOKIE, value: token, path: '/' };
 }
 
 /** Cookie rỗng để xoá phiên (đăng xuất / token đã bị thu hồi). */

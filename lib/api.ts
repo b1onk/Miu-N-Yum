@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 import { SESSION_COOKIE, bearerToken, clearedSessionCookie, verifySession, type SessionPayload } from './session';
 import { liveSession } from './sessions-db';
 import { writeAudit } from './audit';
+import { inSandbox } from './db';
 import type { Role } from './types';
 
 export class ApiError extends Error {
@@ -14,12 +15,17 @@ export class ApiError extends Error {
 
 export type CurrentUser = SessionPayload & { role: Role };
 
+/** Tài khoản trải nghiệm chỉ được chạy API qua /api/guest (dữ liệu từ localStorage), không bao giờ trên database thật. */
+export const GUEST_OUTSIDE = 'Phiên trải nghiệm đã kết thúc (đã đóng trang hoặc mở ở tab khác). Hãy đăng nhập lại.';
+
 /** fresh = true: luôn hỏi DB (thao tác ghi, dữ liệu nhạy cảm) để phiên đã thu hồi mất hiệu lực ngay trên mọi instance. */
 export async function getSession(fresh = true): Promise<CurrentUser | null> {
   // Web dùng cookie httpOnly, app mobile gửi token qua header Authorization
   const token = bearerToken((await headers()).get('authorization')) ?? (await cookies()).get(SESSION_COOKIE)?.value;
   const session = await verifySession(token);
   if (!session) return null;
+  // Khách trải nghiệm không có dòng trong bảng sessions; quyền như chủ quán nhưng chỉ trên dữ liệu của chính họ
+  if (session.guest) return { ...session, role: 'owner' };
   const live = await liveSession(session.uid, session.tv, session.sid, fresh);
   return live ? { ...session, role: live.role } : null;
 }
@@ -42,6 +48,11 @@ export function withAuth<C extends object>(fn: Handler<C>, opts: AuthOpts = {}) 
       if (!user) {
         // Xoá cookie hỏng/đã thu hồi, nếu không proxy vẫn thấy chữ ký hợp lệ và chuyển /login ↔ / mãi
         const res = NextResponse.json({ error: 'Bạn cần đăng nhập.' }, { status: 401 });
+        res.cookies.set(clearedSessionCookie());
+        return res;
+      }
+      if (user.guest && !inSandbox()) {
+        const res = NextResponse.json({ error: GUEST_OUTSIDE }, { status: 401 });
         res.cookies.set(clearedSessionCookie());
         return res;
       }

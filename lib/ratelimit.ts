@@ -1,5 +1,6 @@
 import 'server-only';
-import { execute, query, type RowDataPacket } from './db';
+// Luôn ghi vào database thật, kể cả khi đang chạy request của tài khoản trải nghiệm
+import { realExecute as execute, realQuery as query, type RowDataPacket } from './db';
 
 /* Giới hạn số lần thử, lưu trong bảng rate_limits để dùng chung cho mọi instance serverless
  * (bộ nhớ trong 1 instance sẽ mất khi cold start và không chia sẻ giữa các instance).

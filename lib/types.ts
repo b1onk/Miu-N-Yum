@@ -129,6 +129,8 @@ export interface AiAnswer {
   answer: string; sources: AiSource[]; out_of_scope: boolean;
   grounded: boolean; warnings: string[]; model: string;
   usage?: { prompt: number; completion: number; total: number }; cached?: boolean; direct?: boolean;
+  /** Chỉ có ở tài khoản trải nghiệm: hạn mức token còn lại sau câu này. */
+  quota?: { limit: number; used: number; left: number };
 }
 
 /** owner: chủ quán (toàn quyền) · staff: nhân viên (bán hàng, không xoá / sao lưu / sửa giá). */

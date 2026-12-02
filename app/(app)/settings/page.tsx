@@ -7,6 +7,7 @@ import { Icon } from '@/components/icons';
 import { FxToggle, ThemeToggle } from '@/components/shell';
 import { BANKS, bankName, type BankInfo } from '@/lib/vietqr';
 import { Modal, api, clearApiCache, dateTimeVi, useApi, useMe, useUi } from '@/components/ui';
+import { endGuest } from '@/components/guest';
 
 interface RestorePoint { id: number; created_by: string; size: number; created_at: string }
 interface AuditRow { id: number; username: string; action: string; detail: string; ip: string; created_at: string }
@@ -125,6 +126,7 @@ export default function SettingsPage() {
   async function logout() {
     await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
     clearApiCache();
+    if (me?.guest) endGuest(); // tài khoản trải nghiệm: xoá toàn bộ localStorage
     router.replace('/login');
     router.refresh();
   }
@@ -155,10 +157,10 @@ export default function SettingsPage() {
     <div className="settings">
       <section className="panel set-account">
         <PetCat coat="ca" pose="sit" size={96} />
-        <div><h2>{name || 'Tài khoản'}</h2><p className="sub">{me && `Tên đăng nhập: ${me.username} · ${isOwner ? 'Chủ quán' : 'Nhân viên'}`}</p></div>
-        <div className="set-actions">
+        <div><h2>{name || 'Tài khoản'}</h2><p className="sub">{me && `Tên đăng nhập: ${me.username} · ${me.guest ? 'Tài khoản trải nghiệm' : isOwner ? 'Chủ quán' : 'Nhân viên'}`}</p></div>
+        {me && !me.guest && <div className="set-actions">
           <button className="btn secondary" onClick={changePassword}><Icon name="key" size={16} />Đổi mật khẩu</button>
-        </div>
+        </div>}
       </section>
       {isOwner && <BankPanel />}
       <section className="panel">

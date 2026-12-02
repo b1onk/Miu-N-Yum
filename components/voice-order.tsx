@@ -21,6 +21,8 @@ const nativeRec = (): RecognizerCtor | null => {
 };
 /** Đang chạy trong app điện thoại MiuNyum (nhận giọng nói bằng máy, không cần https). */
 const isNativeApp = () => !!(window as unknown as { __miuNativeSpeech?: boolean }).__miuNativeSpeech;
+/** Lỗi của bộ nhận giọng nói có sẵn mà ghi âm gửi lên máy chủ vẫn làm được. */
+const SWITCH_TO_RECORD = new Set(['service-not-allowed', 'language-not-supported', 'network']);
 const canRecord = () => typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
 const buzz = () => { try { navigator.vibrate?.(25); } catch { /* không hỗ trợ */ } };
 const MAX_RECORD_MS = 90_000;
@@ -99,7 +101,16 @@ export function VoiceOrder({ menu, onClose, onDone }: {
       live: setLive,
       commit: (t, weak) => { add(t); if (weak.length) setUnclear((u) => [...u, ...weak]); },
       state: (x) => setMic((m) => { if (m.listening !== x.listening) buzz(); return x; }),
-      error: setError,
+      error: (msg, code) => {
+        // Máy không có / không cho dùng bộ nhận giọng nói → chuyển hẳn sang ghi âm gửi lên máy chủ (Whisper, ElevenLabs)
+        if (code && SWITCH_TO_RECORD.has(code) && canRecord()) {
+          s.stop();
+          if (session.current === s) session.current = null;
+          setError('Máy này không tự nhận giọng nói được, đã chuyển sang ghi âm: bấm micro, nói xong bấm dừng.');
+          return;
+        }
+        setError(msg);
+      },
     }, pick, () => menuRef.current);
     session.current = s;
     s.start(); // mở ra là nghe luôn

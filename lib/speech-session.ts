@@ -29,7 +29,8 @@ export interface SessionEvents {
   commit(text: string, unclear: string[]): void;
   /** listening: micro đang mở; hearing: đang nghe thấy tiếng nói. */
   state(s: { listening: boolean; hearing: boolean }): void;
-  error(message: string): void;
+  /** code: mã lỗi gốc của trình duyệt (để chuyển sang cách ghi âm khi máy không nhận giọng nói được). */
+  error(message: string, code?: string): void;
 }
 
 const ERRORS: Record<string, string> = {
@@ -137,7 +138,7 @@ export class SpeechSession {
     r.onerror = (e) => {
       if (!mine() || e.error === 'no-speech' || e.error === 'aborted') return; // im lặng / ồn: tự nghe lại
       this.want = false;
-      this.on.error(ERRORS[e.error] ?? `Không nhận được giọng nói (${e.error}). Thử lại nhé.`);
+      this.on.error(ERRORS[e.error] ?? `Không nhận được giọng nói (${e.error}). Thử lại nhé.`, e.error);
     };
     r.onend = () => {
       if (!mine()) return;

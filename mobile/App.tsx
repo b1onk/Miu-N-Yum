@@ -340,6 +340,8 @@ function Shell() {
             setSupportMultipleWindows={false}
             allowsBackForwardNavigationGestures
             allowsInlineMediaPlayback
+            // Trang web ghi âm (dự phòng khi máy không tự nhận giọng nói): cho dùng micro, quyền hệ thống vẫn hỏi người dùng
+            mediaCapturePermissionGrantType="grant"
             bounces={false}
             overScrollMode="never"
             contentInsetAdjustmentBehavior="never"

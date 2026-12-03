@@ -5,6 +5,10 @@ import { SESSION_COOKIE, bearerToken, clearedSessionCookie, verifySession, type 
 import { liveSession } from './sessions-db';
 import { writeAudit } from './audit';
 import { inSandbox } from './db';
+import { consumeAmount } from './ratelimit';
+import { ipBucket } from './ip';
+
+export { ipBucket };
 import type { Role } from './types';
 
 export class ApiError extends Error {
@@ -103,10 +107,15 @@ export function errorResponse(err: unknown): Response {
 
 /** Đọc body dạng text, từ chối nếu vượt quá maxBytes (kể cả khi không có Content-Length). */
 export async function readText(req: Request, maxBytes: number): Promise<string> {
+  return (await readBytes(req, maxBytes)).toString('utf8');
+}
+
+/** Đọc body thô, từ chối (413) nếu vượt quá maxBytes — đọc theo luồng nên không tin vào Content-Length. */
+export async function readBytes(req: Request, maxBytes: number): Promise<Buffer> {
   const tooBig = () => new ApiError(413, 'Dữ liệu gửi lên quá lớn.');
   const declared = Number(req.headers.get('content-length'));
   if (Number.isFinite(declared) && declared > maxBytes) throw tooBig();
-  if (!req.body) return '';
+  if (!req.body) return Buffer.alloc(0);
   const reader = req.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -120,7 +129,7 @@ export async function readText(req: Request, maxBytes: number): Promise<string> 
     }
     chunks.push(value);
   }
-  return Buffer.concat(chunks).toString('utf8');
+  return Buffer.concat(chunks);
 }
 
 /** Body JSON dạng object. Mặc định tối đa 64 KB — đủ cho mọi form của app. */
@@ -133,13 +142,21 @@ export async function readJson(req: Request, { maxBytes = 64 * 1024 } = {}): Pro
   throw new ApiError(400, 'Dữ liệu gửi lên không hợp lệ.');
 }
 
-/** IP người gọi. Trên Netlify dùng header do Netlify tự đặt; nơi khác X-Forwarded-For có thể bị giả mạo
- *  nên các giới hạn quan trọng không được chỉ dựa vào IP. */
+/** IP người gọi. Trên Netlify dùng header do Netlify tự đặt.
+ *  X-Forwarded-For do client tự gửi được → chỉ tin khi app chạy sau proxy của mình (TRUST_PROXY=1), và lấy giá trị
+ *  proxy đó thêm vào (cuối danh sách) chứ không lấy giá trị đầu (client đặt tuỳ ý). Không có thì coi là 'local'. */
 export function clientIp(req: Request): string {
-  return req.headers.get('x-nf-client-connection-ip')
-    || req.headers.get('x-forwarded-for')?.split(',')[0].trim()
-    || 'local';
+  const nf = req.headers.get('x-nf-client-connection-ip')?.trim();
+  if (nf) return nf.slice(0, 64);
+  if (process.env.TRUST_PROXY === '1') {
+    const xff = req.headers.get('x-forwarded-for')?.split(',').map((s) => s.trim()).filter(Boolean);
+    if (xff?.length) return xff[xff.length - 1].slice(0, 64);
+  }
+  return 'local';
 }
+
+/** clientIp() đã gom dải, dùng cho key rate limit / hạn mức. Nhật ký vẫn ghi clientIp() đầy đủ. */
+export const rateIp = (req: Request) => ipBucket(clientIp(req));
 
 export function str(v: unknown, field: string, { max = 100, required = false } = {}): string {
   const s = typeof v === 'string' ? v.trim() : v == null ? '' : String(v).trim();
@@ -197,12 +214,42 @@ export function nowLocal(): string {
 /** Ngày hôm nay theo múi giờ DB_TIMEZONE. */
 export const todayLocal = () => nowLocal().slice(0, 10);
 
-/** Nhân viên chỉ được cộng tay tối đa số tiền này mỗi lần (điểm từ đơn hàng không bị giới hạn). */
-const STAFF_CREDIT_MAX = 5_000_000;
-export function assertCreditLimit(role: Role, amount: number): void {
-  if (role !== 'owner' && amount > STAFF_CREDIT_MAX) {
-    throw new ApiError(403, 'Nhân viên chỉ được cộng tối đa 5.000.000đ mỗi lần. Hãy nhờ chủ quán.');
+const envMoney = (k: string, d: number) => {
+  const n = Math.floor(Number(process.env[k]));
+  return Number.isFinite(n) && n > 0 ? n : d;
+};
+const vnd = (n: number) => `${n.toLocaleString('vi-VN')}đ`;
+
+/** Giới hạn của nhân viên (chủ quán không bị giới hạn), đổi được bằng biến môi trường. Chặn nhân viên tự ý
+ *  cộng tiền / tạo điểm thưởng cho người quen: trước đây hạn mức chỉ tính MỖI LẦN nên bấm nhiều lần là vượt. */
+export const STAFF_LIMITS = {
+  /** Cộng tay vào tài khoản khách: mỗi lần và tổng trong 24 giờ (mỗi nhân viên). */
+  creditPerCall: () => envMoney('STAFF_CREDIT_MAX', 5_000_000),
+  creditPerDay: () => envMoney('STAFF_CREDIT_DAY_MAX', 5_000_000),
+  /** Tổng tiền 1 đơn và tiền "custom" 1 đơn do nhân viên tạo/sửa (đơn được tích điểm theo tổng tiền). */
+  orderTotal: () => envMoney('STAFF_ORDER_MAX', 5_000_000),
+  custom: () => envMoney('STAFF_CUSTOM_MAX', 2_000_000),
+  /** Bỏ đánh dấu "đã trả tiền": nhân viên chỉ được trong số phút này sau khi đánh dấu (sửa bấm nhầm). */
+  undoPaidMinutes: () => envMoney('STAFF_UNDO_PAID_MINUTES', 10),
+};
+
+/** Nhân viên cộng tay tiền cho khách: giới hạn mỗi lần + cộng dồn 24 giờ (đếm nguyên tử trong DB thật). */
+export async function assertCreditLimit(user: CurrentUser, amount: number): Promise<void> {
+  if (user.role === 'owner') return;
+  const perCall = STAFF_LIMITS.creditPerCall();
+  if (amount > perCall) throw new ApiError(403, `Nhân viên chỉ được cộng tối đa ${vnd(perCall)} mỗi lần. Hãy nhờ chủ quán.`);
+  const perDay = STAFF_LIMITS.creditPerDay();
+  if (!(await consumeAmount({ key: `credit:day:${user.uid}`, limit: perDay, windowMs: 24 * 3600_000 }, amount))) {
+    throw new ApiError(403, `Nhân viên chỉ được cộng tổng cộng ${vnd(perDay)} trong 24 giờ. Hãy nhờ chủ quán.`);
   }
+}
+
+/** Đơn do nhân viên tạo/sửa: giới hạn tiền custom và tổng tiền (đơn lớn hơn nhờ chủ quán). */
+export function assertStaffOrder(role: Role, o: { custom: number; total: number }): void {
+  if (role === 'owner') return;
+  const custom = STAFF_LIMITS.custom(), total = STAFF_LIMITS.orderTotal();
+  if (o.custom > custom) throw new ApiError(403, `Nhân viên chỉ nhập tiền custom tối đa ${vnd(custom)} mỗi đơn. Hãy nhờ chủ quán.`);
+  if (o.total > total) throw new ApiError(403, `Đơn trên ${vnd(total)} cần chủ quán tạo hoặc sửa.`);
 }
 
 /** Giá không bắt buộc: bỏ trống = null. */

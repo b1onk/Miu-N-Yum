@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { ResultSetHeader } from 'mysql2';
 import { query, transaction, type RowDataPacket } from '@/lib/db';
-import { readJson, withAuth } from '@/lib/api';
+import { assertStaffOrder, readJson, withAuth } from '@/lib/api';
 import { earnPoints, insertLines, promoCols, readOrder } from '@/lib/orders';
 import { safe } from '@/lib/analytics';
 
@@ -18,7 +18,7 @@ export const GET = withAuth(async (req) => {
   const url = new URL(req.url);
   const q = (url.searchParams.get('q') || '').trim();
   const view = url.searchParams.get('view') || '';
-  const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 200));
+  const limit = Math.min(500, Math.max(1, Math.floor(Number(url.searchParams.get('limit'))) || 200));
   const where: string[] = [];
   const params: unknown[] = [];
   if (Object.hasOwn(VIEWS, view)) where.push(VIEWS[view]);
@@ -56,6 +56,7 @@ export const POST = withAuth(async (req, { user, audit }) => {
   const body = await readJson(req);
   return transaction(async (conn) => {
     const o = await readOrder(conn, body);
+    assertStaffOrder(user.role, o);
     const [res] = await conn.query<ResultSetHeader>(
       `INSERT INTO orders (customer_name, phone, address, items_total, custom_amount, custom_note, ship_fee, discount, total,
                            promo_id, promo_name, promo_kind, promo_amount, created_by)

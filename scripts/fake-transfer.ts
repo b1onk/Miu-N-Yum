@@ -1,7 +1,8 @@
 // Giả lập SePay gửi 1 giao dịch chuyển khoản vào app (không cần ngân hàng):
 //   npm run transfer:test                          → 50.000đ vào http://localhost:3000
 //   npm run transfer:test -- 120000 "Ban 5 tra tien"
-//   npm run transfer:test -- 50000 "test" https://ten-mien.netlify.app
+//   npm run transfer:test -- 50000 "test" https://ten-mien.netlify.app --prod
+//   (server trên máy này mà .env trỏ database từ xa, hoặc gửi tới tên miền khác → bắt buộc thêm --prod)
 //   npm run transfer:test -- --clean               → xoá các giao dịch test khỏi database (database từ xa: thêm --prod)
 // Giao dịch giả có gateway = "TEST" để dễ nhận biết và dọn.
 import { config } from 'dotenv';
@@ -29,6 +30,15 @@ async function clean() {
 async function send() {
   const args = process.argv.slice(2).filter((a) => a !== '--prod');
   const [amountArg, content = 'Chuyen khoan thu nghiem', base = 'http://localhost:3000'] = args;
+  // Giao dịch giả được webhook tự khớp vào đơn chưa trả → gửi nhầm vào database thật là đơn thật bị đánh dấu đã thanh toán.
+  // Gửi tới server trên máy này: server đó dùng database trong .env → chặn nếu là database từ xa.
+  // Gửi tới tên miền khác (Netlify…): chắc chắn là dữ liệu thật → bắt buộc thêm --prod.
+  const local = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(base);
+  if (local) guardRemote('transfer:test');
+  else if (!process.argv.includes('--prod')) {
+    console.error(`✖ transfer:test: ${base} không phải máy này — giao dịch giả sẽ vào dữ liệu thật. Nếu đúng ý, thêm --prod.`);
+    process.exit(1);
+  }
   const amount = Number(amountArg || 50000);
   const key = process.env.SEPAY_WEBHOOK_KEY;
   if (!key) {

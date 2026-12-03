@@ -1,6 +1,6 @@
 // Tạo hoặc đặt lại mật khẩu tài khoản (web không cho đăng ký):
-//   npm run user:create -- admin MatKhauManh123 "Chủ quán" --role owner
-//   npm run user:create -- nhanvien MatKhauManh456 "Nhân viên" --role staff
+//   npm run user:create -- admin - "Chủ quán" --role owner      ("-" = nhập mật khẩu ẩn, không lưu vào lịch sử lệnh)
+//   npm run user:create -- nhanvien - "Nhân viên" --role staff
 // Chỉ đổi quyền, giữ nguyên mật khẩu:
 //   npm run user:create -- nhanvien --role staff
 // Quyền: owner = toàn quyền · staff = bán hàng (không xoá, không sao lưu, không sửa giá / định lượng).
@@ -15,6 +15,35 @@ import bcrypt from 'bcryptjs';
 import mysql from 'mysql2/promise';
 import { sslConfig } from '../lib/ssl';
 import { guardRemote } from './guard';
+import { passwordProblem } from '../lib/password';
+
+/** Đọc mật khẩu từ bàn phím, không hiện ký tự (hoặc từ stdin khi chạy qua pipe). */
+function askHidden(prompt: string): Promise<string> {
+  return new Promise((resolve) => {
+    const { stdin, stdout } = process;
+    if (!stdin.isTTY) {
+      let s = '';
+      stdin.setEncoding('utf8').on('data', (d) => (s += d)).on('end', () => resolve(s.replace(/\r?\n$/, '')));
+      return;
+    }
+    stdout.write(prompt);
+    stdin.setRawMode(true);
+    stdin.setEncoding('utf8');
+    let s = '';
+    const onData = (ch: string) => {
+      if (ch === '\r' || ch === '\n') {
+        stdin.setRawMode(false);
+        stdin.pause();
+        stdin.off('data', onData);
+        stdout.write('\n');
+        resolve(s);
+      } else if (ch === '\u0003') process.exit(130); // Ctrl+C
+      else if (ch === '\u007f' || ch === '\b') s = s.slice(0, -1);
+      else s += ch;
+    };
+    stdin.on('data', onData).resume();
+  });
+}
 
 const MAX_USERS = 2;
 
@@ -26,15 +55,22 @@ async function main() {
     console.error('--role chỉ nhận owner hoặc staff.');
     process.exit(1);
   }
-  const [usernameRaw, password, displayName = ''] = args;
+  const [usernameRaw, passwordArg, displayName = ''] = args;
   const username = (usernameRaw || '').trim().toLowerCase();
-  if (!/^[a-z0-9_.-]{3,50}$/.test(username) || (!password && !role)) {
-    console.error('Cách dùng: npm run user:create -- <tên_đăng_nhập> <mật_khẩu> [tên hiển thị] [--role owner|staff]');
+  if (!/^[a-z0-9_.-]{3,50}$/.test(username) || (!passwordArg && !role)) {
+    console.error('Cách dùng: npm run user:create -- <tên_đăng_nhập> - [tên hiển thị] [--role owner|staff]');
+    console.error('  "-" thay cho mật khẩu → nhập ẩn từ bàn phím (không lưu vào lịch sử lệnh).');
     console.error('Tên đăng nhập: 3–50 ký tự a-z, 0-9, _ . -');
     process.exit(1);
   }
-  if (password && (password.length < 8 || password.length > 72)) {
-    console.error('Mật khẩu từ 8 đến 72 ký tự.');
+  if (passwordArg && passwordArg !== '-') {
+    console.error('Không nhận mật khẩu trực tiếp trong tham số lệnh vì có thể lưu trong lịch sử shell. Dùng "-" để nhập ẩn.');
+    process.exit(1);
+  }
+  const password = passwordArg === '-' ? await askHidden('Mật khẩu mới: ') : passwordArg;
+  const problem = password ? passwordProblem(password, username) : null;
+  if (problem) {
+    console.error(problem);
     process.exit(1);
   }
   const conn = await mysql.createConnection({

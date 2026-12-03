@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server';
 import { ApiError, readJson, str, withAuth } from '@/lib/api';
-import { geocode, rememberAddress, roadMatrix } from '@/lib/geo';
+import { geocode, rememberAddress, roadMatrix, assertGuestMapQuota } from '@/lib/geo';
 import { readShop } from '@/lib/shop';
 import { shipFee } from '@/lib/ship-fee';
 
 // Báo phí ship cho 1 địa chỉ: quãng đường xe chạy từ quán tới khách → bảng giá trong lib/ship-fee.ts.
 // lat/lng: toạ độ khi người dùng chọn từ gợi ý địa chỉ (khỏi phải tìm lại).
-export const POST = withAuth(async (req) => {
+export const POST = withAuth(async (req, { user }) => {
+  await assertGuestMapQuota(user, req, 'search');
   const body = await readJson(req);
   const address = str(body.address, 'Địa chỉ', { required: true, max: 300 });
   const shop = await readShop();

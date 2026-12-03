@@ -18,9 +18,15 @@ const poolKey = () =>
     process.env.DB_NAME, process.env.DB_SSL, process.env.DB_SSL_CA].join('|');
 
 function createPool(): Pool {
-  // Máy dev không nên dùng database / tài khoản thật: 1 thao tác thử cũng làm hỏng dữ liệu quán (xem db/app-user.sql)
+  // Máy dev không được dùng database thật: 1 thao tác thử (tạo đơn, npm run transfer:test…) là ghi thẳng vào dữ liệu quán
+  // (xem db/app-user.sql). Chặn hẳn; chỉ chạy khi đặt ALLOW_REMOTE_DB=1 (vd. cần xem nhanh dữ liệu thật, biết mình đang làm gì).
   if (process.env.NODE_ENV !== 'production' && !isLocalDb() && !/dev|test/i.test(process.env.DB_NAME || '')) {
-    console.warn(`⚠ ĐANG CHẠY DEV TRÊN DATABASE THẬT (${process.env.DB_HOST}/${process.env.DB_NAME || 'miunyum'}). Hãy dùng database riêng, vd. DB_NAME=miunyum_dev.`);
+    const where = `${process.env.DB_HOST}/${process.env.DB_NAME || 'miunyum'}`;
+    if (process.env.ALLOW_REMOTE_DB !== '1') {
+      throw new Error(`Đang chạy dev trên database thật (${where}). Hãy dùng database riêng (vd. DB_NAME=miunyum_dev, xem db/app-user.sql) `
+        + 'hoặc đặt ALLOW_REMOTE_DB=1 nếu thật sự muốn.');
+    }
+    console.warn(`⚠ ĐANG CHẠY DEV TRÊN DATABASE THẬT (${where}) vì ALLOW_REMOTE_DB=1.`);
   }
   if (/(^|\.)root$/i.test(process.env.DB_USER || '') && !isLocalDb()) {
     console.warn('⚠ App đang kết nối bằng tài khoản root. Hãy tạo tài khoản ít quyền theo db/app-user.sql.');

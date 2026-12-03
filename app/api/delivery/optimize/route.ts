@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { ApiError, readJson, withAuth } from '@/lib/api';
-import { roadMatrix, routeLine } from '@/lib/geo';
+import { roadMatrix, routeLine, assertGuestMapQuota } from '@/lib/geo';
 import { googleMapsLink, solveRoute, type LatLng } from '@/lib/route-opt';
 
 const MAX_STOPS = 40;
@@ -11,7 +11,8 @@ const isPoint = (p: unknown): p is LatLng => {
 };
 
 // points[0] = quán, còn lại = điểm giao. Trả thứ tự ghé tối ưu (chỉ số trong points), từng chặng và đường vẽ bản đồ.
-export const POST = withAuth(async (req) => {
+export const POST = withAuth(async (req, { user }) => {
+  await assertGuestMapQuota(user, req, 'search');
   const body = await readJson(req);
   const points = body.points;
   if (!Array.isArray(points) || points.length < 2 || !points.every(isPoint)) throw new ApiError(400, 'Cần quán và ít nhất 1 điểm giao.');

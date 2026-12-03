@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { clientIp, withAuth } from '@/lib/api';
+import { rateIp, withAuth } from '@/lib/api';
 import { aiConfig, aiReady } from '@/lib/ai';
 import { GUEST_AI, guestQuota } from '@/lib/guest/quota';
 
@@ -7,7 +7,7 @@ import { GUEST_AI, guestQuota } from '@/lib/guest/quota';
 // Tài khoản trải nghiệm: kèm hạn mức token còn lại (guest.left = 0 → "Đã hết lượt trải nghiệm")
 export const GET = withAuth(async (req, { user }) => {
   const c = aiConfig();
-  const guest = user.guest ? { ...(await guestQuota(user.sid, clientIp(req))), max_question: GUEST_AI.maxQuestion } : undefined;
+  const guest = user.guest ? { ...(await guestQuota(user.sid, rateIp(req))), max_question: GUEST_AI.maxQuestion } : undefined;
   const main = c.apiKey ? { model: c.model, provider: new URL(c.baseUrl).hostname } : c.backup && { model: c.backup.model, provider: new URL(c.backup.baseUrl).hostname };
   return NextResponse.json({
     configured: aiReady(c), ...main,

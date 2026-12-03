@@ -21,7 +21,7 @@ export const PATCH = withAuth<Ctx>(async (req, { params, user, audit }) => {
         break;
       case 'addMoney': {
         const amount = int(body.amount, 'Số tiền', { min: 1 });
-        assertCreditLimit(user.role, amount);
+        await assertCreditLimit(user, amount);
         ({ balance, pending } = applyRewards(Number(balance) + amount, Number(pending)));
         break;
       }

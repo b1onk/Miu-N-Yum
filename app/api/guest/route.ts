@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
-import { errorResponse, getSession } from '@/lib/api';
+import { errorResponse, getSession, rateIp, readBytes } from '@/lib/api';
 import { runInSandbox } from '@/lib/db';
 import { seedGuest } from '@/lib/guest/account';
 import { GUEST_BLOCKED, matchRoute } from '@/lib/guest/routes';
-import { Sandbox, SnapshotError } from '@/lib/guest/sandbox';
+import { MAX_SNAPSHOT_CHARS, Sandbox, SnapshotError } from '@/lib/guest/sandbox';
+import { consume, waitText } from '@/lib/ratelimit';
 import { clearedSessionCookie } from '@/lib/session';
 
 /* POST /api/guest — cổng API của tài khoản trải nghiệm (xem lib/guest).
@@ -14,6 +15,13 @@ import { clearedSessionCookie } from '@/lib/session';
 const METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 const PASS_REQ = ['x-nf-client-connection-ip', 'x-forwarded-for', 'user-agent', 'accept-language'];
 const PASS_RES = ['content-type', 'content-disposition', 'retry-after'];
+/** Tối đa cả request: snapshot + nội dung gốc (ghi âm giọng nói tối đa 8 MB) + phần đầu multipart. */
+const MAX_BODY = MAX_SNAPSHOT_CHARS + 8 * 1024 * 1024 + 64 * 1024;
+/** Mỗi request phải giải nén + nạp cả snapshot vào SQLite → giới hạn tần suất để không bị dùng làm công cụ DoS. */
+const GATEWAY_LIMITS = (ip: string, sid: string) => [
+  { key: `guestgw:ip:${ip}`, limit: 240, windowMs: 60_000 },
+  { key: `guestgw:s:${sid}`, limit: 120, windowMs: 60_000 },
+];
 
 function reply(status: number, body: BodyInit | Blob, headers: Record<string, string>, db?: string): Response {
   const out = new FormData();
@@ -36,7 +44,15 @@ export async function POST(req: Request) {
       return res;
     }
     if (!user.guest) return NextResponse.json({ error: 'Chỉ dành cho tài khoản trải nghiệm.' }, { status: 403 });
-    const form = await req.formData().catch(() => null);
+    const wait = await consume(GATEWAY_LIMITS(rateIp(req), user.sid));
+    if (wait) {
+      return NextResponse.json({ error: `Thao tác quá nhanh, đợi ${waitText(wait)} rồi thử lại.` },
+        { status: 429, headers: { 'Retry-After': String(wait) } });
+    }
+    // Đọc body có giới hạn (req.formData() đọc hết dù lớn cỡ nào)
+    const raw = await readBytes(req, MAX_BODY);
+    const form = await new Response(new Uint8Array(raw), { headers: { 'content-type': req.headers.get('content-type') ?? '' } })
+      .formData().catch(() => null);
     if (!form) return NextResponse.json({ error: 'Dữ liệu gửi lên không hợp lệ.' }, { status: 400 });
     let meta: { init?: boolean; method?: string; url?: string };
     try { meta = JSON.parse(String(form.get('meta') ?? '{}')); } catch { meta = {}; }

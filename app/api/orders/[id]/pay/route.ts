@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query, transaction, type RowDataPacket } from '@/lib/db';
-import { ApiError, idParam, int, readJson, withAuth } from '@/lib/api';
+import { ApiError, STAFF_LIMITS, idParam, int, nowLocal, readJson, withAuth } from '@/lib/api';
 import { applyTransfer } from '@/lib/orders';
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -41,12 +41,23 @@ export const POST = withAuth<Ctx>(async (req, { params, audit }) => {
   return NextResponse.json(await payState(id));
 });
 
-// DELETE → bỏ đánh dấu đã trả (bấm nhầm)
-export const DELETE = withAuth<Ctx>(async (_req, { params, audit }) => {
+// DELETE → bỏ đánh dấu đã trả (bấm nhầm). Nhân viên chỉ được trong vài phút sau khi đánh dấu; lâu hơn thì nhờ chủ quán
+// (không thì nhân viên có thể thu tiền mặt rồi bỏ đánh dấu để đơn thành "chưa trả").
+export const DELETE = withAuth<Ctx>(async (_req, { params, user, audit }) => {
   const id = await idParam(params);
   await transaction(async (conn) => {
     const [[o]] = await conn.query<RowDataPacket[]>('SELECT paid_amount, paid_method, paid_at FROM orders WHERE id = ? FOR UPDATE', [id]);
     if (!o) throw new ApiError(404, 'Không tìm thấy đơn.');
+    if (user.role !== 'owner' && Number(o.paid_amount) > 0 && !o.paid_at) {
+      // Khoản chuyển khoản chưa đủ (paid_at vẫn NULL) không có một mốc xác nhận duy nhất để tính cửa sổ an toàn.
+      // Chỉ chủ quán được xoá để tránh làm mất dấu khoản tiền đã nhận.
+      throw new ApiError(403, 'Đơn đã nhận một phần tiền chuyển khoản. Chỉ chủ quán mới được gỡ khoản đã nhận.');
+    }
+    if (user.role !== 'owner' && o.paid_at) {
+      const minutes = STAFF_LIMITS.undoPaidMinutes();
+      const age = (Date.parse(nowLocal().replace(' ', 'T') + 'Z') - Date.parse(String(o.paid_at).replace(' ', 'T') + 'Z')) / 60_000;
+      if (!(age <= minutes)) throw new ApiError(403, `Đơn đã đánh dấu trả tiền quá ${minutes} phút, chỉ chủ quán bỏ đánh dấu được.`);
+    }
     await conn.query('UPDATE bank_transfers SET order_id = NULL WHERE order_id = ?', [id]);
     await conn.query("UPDATE orders SET paid_at = NULL, paid_method = '', paid_amount = 0 WHERE id = ?", [id]);
     audit({ id, before: o });

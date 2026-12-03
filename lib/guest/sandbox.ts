@@ -19,9 +19,12 @@ export type Row = Record<string, unknown>;
 export interface Header { insertId: number; affectedRows: number; changedRows: number; warningStatus: number; fieldCount: number }
 
 const SNAPSHOT_VERSION = 1;
-/** Giới hạn chuỗi gửi lên (base64) và kích thước sau giải nén: chặn file nén "bom". */
-export const MAX_SNAPSHOT_CHARS = 4 * 1024 * 1024;
-const MAX_JSON_BYTES = 40 * 1024 * 1024;
+/** Giới hạn chuỗi gửi lên (base64), kích thước sau giải nén và tổng số dòng: chặn file nén "bom".
+ *  Dữ liệu mẫu ≈ 112 KB base64 / 500 KB JSON / 6.300 dòng; dữ liệu lặp lại nén được hàng trăm lần nên phải giới hạn
+ *  cả số dòng, không chỉ dung lượng gửi lên (114 KB nén từng bung ra 2 triệu dòng, tốn 16 s và 1,3 GB RAM). */
+export const MAX_SNAPSHOT_CHARS = 1024 * 1024;
+const MAX_JSON_BYTES = 8 * 1024 * 1024;
+export const MAX_SNAPSHOT_ROWS = 40_000;
 
 /* ---------- Giờ địa phương (DB_TIMEZONE) ---------- */
 export function tzOffsetMin(): number {
@@ -290,7 +293,10 @@ export class Sandbox {
     } catch {
       throw new SnapshotError('Dữ liệu trải nghiệm bị hỏng.');
     }
-    if (!data || data.v !== SNAPSHOT_VERSION || typeof data.t !== 'object') throw new SnapshotError('Dữ liệu trải nghiệm không đúng phiên bản.');
+    if (!data || data.v !== SNAPSHOT_VERSION || !data.t || typeof data.t !== 'object') throw new SnapshotError('Dữ liệu trải nghiệm không đúng phiên bản.');
+    let rows = 0;
+    for (const table of SANDBOX_TABLES) { const r = data.t[table]?.r; if (Array.isArray(r)) rows += r.length; }
+    if (rows > MAX_SNAPSHOT_ROWS) throw new SnapshotError('Dữ liệu trải nghiệm quá lớn.');
     this.db.exec('BEGIN');
     try {
       for (const table of SANDBOX_TABLES) {

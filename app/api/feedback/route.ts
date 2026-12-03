@@ -27,7 +27,7 @@ export const GET = withAuth(async (req) => {
   const to = p.get('to');
   if (from && isDate(from)) { where.push('created_at >= ?'); params.push(from); }
   if (to && isDate(to)) { where.push('created_at < DATE_ADD(?, INTERVAL 1 DAY)'); params.push(to); }
-  const limit = Math.min(500, Math.max(1, Number(p.get('limit')) || 100));
+  const limit = Math.min(500, Math.max(1, Math.floor(Number(p.get('limit'))) || 100));
   const rows = await query<RowDataPacket>(
     `SELECT ${COLS} FROM feedback ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
       ORDER BY created_at DESC, id DESC LIMIT ${limit}`, params);

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { ApiError, clientIp, withAuth } from '@/lib/api';
+import { ApiError, rateIp, withAuth } from '@/lib/api';
 import { aiConfig } from '@/lib/ai';
 
 const GEMINI_HOST = 'https://generativelanguage.googleapis.com';
@@ -26,7 +26,7 @@ export const POST = withAuth(async (req, { user }) => {
   // Khách trải nghiệm: ít lượt hơn, tính theo phiên + IP + tổng mọi khách trong ngày
   const DAY = 24 * 3600_000;
   const wait = await consume(user.guest
-    ? [{ key: `stt:g:${user.sid}`, limit: 8, windowMs: DAY }, { key: `stt:gip:${clientIp(req).slice(0, 64)}`, limit: 15, windowMs: DAY },
+    ? [{ key: `stt:g:${user.sid}`, limit: 8, windowMs: DAY }, { key: `stt:gip:${rateIp(req)}`, limit: 15, windowMs: DAY },
        { key: 'stt:gall', limit: 300, windowMs: DAY }]
     : [{ key: `stt:${user.uid}`, limit: 40, windowMs: 3600_000 }]);
   if (wait && user.guest) throw new ApiError(402, 'Đã hết lượt trải nghiệm ghi âm.');

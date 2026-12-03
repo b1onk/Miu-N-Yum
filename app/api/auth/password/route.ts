@@ -5,6 +5,7 @@ import { headers } from 'next/headers';
 import { execute, query, type RowDataPacket } from '@/lib/db';
 import { ApiError, clientIp, readJson, withAuth } from '@/lib/api';
 import { writeAudit } from '@/lib/audit';
+import { passwordProblem } from '@/lib/password';
 import { consume, refund, waitText, type Rule } from '@/lib/ratelimit';
 import { bearerToken, deviceCookie, sessionCookie, signDevice } from '@/lib/session';
 import { createSession, revokeAllSessions } from '@/lib/sessions-db';
@@ -16,8 +17,9 @@ export const POST = withAuth(async (req, { user }) => {
   const body = await readJson(req);
   const current = typeof body.current === 'string' ? body.current : '';
   const next = typeof body.next === 'string' ? body.next : '';
-  if (next.length < 8) throw new ApiError(400, 'Mật khẩu mới tối thiểu 8 ký tự.');
-  if (next.length > 72) throw new ApiError(400, 'Mật khẩu mới tối đa 72 ký tự.'); // bcrypt bỏ qua phần sau 72 byte
+  const problem = passwordProblem(next, user.username);
+  if (problem) throw new ApiError(400, problem);
+  if (next === current) throw new ApiError(400, 'Mật khẩu mới phải khác mật khẩu hiện tại.');
 
   // Giới hạn số lần đoán mật khẩu hiện tại: kẻ cầm được phiên bị lộ cũng không dò được mật khẩu
   const limit: Rule[] = [{ key: `pw:${user.uid}`, limit: 5, windowMs: 15 * 60_000 }];

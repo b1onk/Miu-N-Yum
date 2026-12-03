@@ -4,11 +4,28 @@ import 'server-only';
 // Lưu ý: địa chỉ khách (không có tên/SĐT) được gửi tới các dịch vụ này. Kết quả được cache trong bảng geocode_cache.
 import { execute, query, type RowDataPacket } from './db';
 import { haversine, parseLatLng, type LatLng } from './route-opt';
+import { ApiError, rateIp, type CurrentUser } from './api';
+import { consume, waitText } from './ratelimit';
 
 const GEOCODE_URL = process.env.GEOCODE_URL || 'https://nominatim.openstreetmap.org/search';
 const OSRM_URL = (process.env.OSRM_URL || 'https://router.project-osrm.org').replace(/\/$/, '');
 const UA = 'MiuNyum-delivery/1.0';
 const TIMEOUT = 8000;
+
+/** Tài khoản trải nghiệm: giới hạn số lần dùng chức năng có gọi dịch vụ bản đồ miễn phí bên ngoài (Nominatim, Photon,
+ *  OSRM có giới hạn sử dụng; bị chặn thì cả quán mất tính năng giao hàng). Tài khoản thật không bị giới hạn ở đây.
+ *  'suggest' = gợi ý khi gõ (gọi nhiều hơn), 'search' = tìm toạ độ / tính đường. */
+export async function assertGuestMapQuota(user: CurrentUser, req: Request, kind: 'search' | 'suggest'): Promise<void> {
+  if (!user.guest) return;
+  const HOUR = 3600_000;
+  const [perSession, perIp, all] = kind === 'suggest' ? [120, 240, 3000] : [30, 60, 600];
+  const wait = await consume([
+    { key: `geo:${kind}:s:${user.sid}`, limit: perSession, windowMs: HOUR },
+    { key: `geo:${kind}:ip:${rateIp(req)}`, limit: perIp, windowMs: HOUR },
+    { key: `geo:${kind}:guests`, limit: all, windowMs: HOUR },
+  ]);
+  if (wait) throw new ApiError(429, `Tài khoản trải nghiệm đã dùng hết lượt tra bản đồ, thử lại sau ${waitText(wait)}.`);
+}
 
 /** Khung Đà Nẵng (gồm cả phần Quảng Nam cũ gần biển: Hội An, Điện Bàn) — ưu tiên kết quả trong khung này. */
 const DN_BOX = { west: 107.8, south: 15.75, east: 108.5, north: 16.25 };

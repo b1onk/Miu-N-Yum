@@ -3,7 +3,7 @@ import { ApiError } from './api';
 import { corpus, corpusVersion, fold, inScope, search, ungroundedNumbers, type Doc } from './rag';
 import type { AiAnswer } from './types';
 import { consume, waitText } from './ratelimit';
-import { GUEST_AI, assertGuestQuota, guestQuota, spendGuestTokens } from './guest/quota';
+import { GUEST_AI, assertGuestQuota, guestQuota, reserveGuestTokens, settleGuestTokens } from './guest/quota';
 
 /** Khách trải nghiệm: sid của phiên + IP, dùng để trừ hạn mức token (lib/guest/quota.ts). */
 export interface GuestAsk { sid: string; ip: string }
@@ -184,11 +184,12 @@ async function complete(cfg: ReturnType<typeof aiConfig>, messages: { role: stri
 }
 
 // Giới hạn số câu hỏi mỗi người dùng (tránh hết quota miễn phí). Lưu trong DB → dùng chung mọi instance.
-async function rateLimit(uid: number | string) {
-  const wait = await consume([
-    { key: `ai:min:${uid}`, limit: 8, windowMs: 60_000 },
-    { key: `ai:day:${uid}`, limit: 300, windowMs: 24 * 60 * 60_000 },
-  ]);
+// Khách: tính cả theo phiên lẫn theo IP (phiên khách tạo được nhiều, IP thì không).
+async function rateLimit(...ids: (number | string)[]) {
+  const wait = await consume(ids.flatMap((id) => [
+    { key: `ai:min:${id}`, limit: 8, windowMs: 60_000 },
+    { key: `ai:day:${id}`, limit: 300, windowMs: 24 * 60 * 60_000 },
+  ]));
   if (wait) throw new ApiError(429, `Bạn hỏi hơi nhiều, đợi khoảng ${waitText(wait)} rồi hỏi tiếp nhé.`);
 }
 
@@ -224,7 +225,8 @@ export async function ask(uid: number, question: string, history: { role: 'user'
   if (hit) return { ...hit.ans, cached: true, usage: { prompt: 0, completion: 0, total: 0 } };
 
   if (!aiReady(cfg)) throw new ApiError(503, 'Chưa cấu hình AI_API_KEY. Tạo key miễn phí tại console.groq.com rồi thêm vào .env (xem .env.example).');
-  await rateLimit(guest ? `guest:${guest.sid}` : uid);
+  if (guest) await rateLimit(`guest:${guest.sid}`, `guestip:${guest.ip}`);
+  else await rateLimit(uid);
 
   // 3) Chỉ gửi tài liệu đủ liên quan; thêm "tổng quan tháng" chỉ khi không tìm được gì rõ ràng
   const top = hits[0]?.score ?? 0;
@@ -242,9 +244,20 @@ export async function ask(uid: number, question: string, history: { role: 'user'
 
   // Khách: câu trả lời không được vượt số token còn lại
   const maxTokens = guest ? Math.max(80, Math.min(GUEST_AI.maxTokens(), quota!.left)) : undefined;
-  const { content, model, usage } = await complete(cfg, messages, maxTokens);
-  // Nhà cung cấp không trả usage → ước lượng (≈ 3 ký tự / token) để vẫn trừ hạn mức
-  if (guest) await spendGuestTokens(guest.sid, guest.ip, usage.total || maxTokens! + Math.ceil((context.length + q.length) / 3));
+  // Khách: giữ chỗ trước số token tối đa (trả lời + prompt ước lượng dư ≈ 2 ký tự / token), chốt lại theo usage thật
+  const reserved = guest
+    ? await reserveGuestTokens(guest.sid, guest.ip, maxTokens! + Math.ceil(messages.reduce((n, m) => n + m.content.length, 0) / 2))
+    : 0;
+  let ai: Awaited<ReturnType<typeof complete>>;
+  try {
+    ai = await complete(cfg, messages, maxTokens);
+  } catch (err) {
+    if (guest) await settleGuestTokens(guest.sid, guest.ip, reserved, 0).catch(() => {});
+    throw err;
+  }
+  const { content, model, usage } = ai;
+  // Nhà cung cấp không trả usage → tính đúng bằng số đã giữ chỗ
+  if (guest) await settleGuestTokens(guest.sid, guest.ip, reserved, usage.total || reserved);
   const quotaAfter = guest ? await guestQuota(guest.sid, guest.ip) : undefined;
   let answer = content.trim();
   // Một số model trả kèm phần suy nghĩ <think>…</think>

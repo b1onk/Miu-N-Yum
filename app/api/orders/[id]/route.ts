@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query, transaction, type PoolConnection, type RowDataPacket } from '@/lib/db';
-import { ApiError, idParam, readJson, withAuth } from '@/lib/api';
+import { ApiError, assertStaffOrder, idParam, readJson, withAuth } from '@/lib/api';
 import { adjustPoints, earnPoints, insertLines, promoCols, readOrder, takeBackPoints } from '@/lib/orders';
 import { isStatus, pointsBase } from '@/lib/order-status';
 
@@ -42,7 +42,7 @@ export const PATCH = withAuth<Ctx>(async (req, { params, audit }) => {
 });
 
 // PUT → sửa nội dung đơn. Điểm và tình trạng trả tiền được tính lại.
-export const PUT = withAuth<Ctx>(async (req, { params, audit }) => {
+export const PUT = withAuth<Ctx>(async (req, { params, user, audit }) => {
   const id = await idParam(params);
   const body = await readJson(req);
   return transaction(async (conn) => {
@@ -50,6 +50,7 @@ export const PUT = withAuth<Ctx>(async (req, { params, audit }) => {
     if (before.status === 'cancelled') throw new ApiError(409, 'Đơn đã huỷ. Hãy mở lại đơn trước khi sửa.');
     const items = await linesOf(conn, id);
     const o = await readOrder(conn, body, id);
+    assertStaffOrder(user.role, o);
     await conn.query(
       `UPDATE orders SET customer_name = ?, phone = ?, address = ?, items_total = ?, custom_amount = ?, custom_note = ?,
               ship_fee = ?, discount = ?, total = ?, promo_id = ?, promo_name = ?, promo_kind = ?, promo_amount = ?,

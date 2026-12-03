@@ -55,14 +55,41 @@ export async function assertGuestQuota(sid: string, ip: string): Promise<GuestQu
   return q;
 }
 
-/** Trừ số token đã dùng (theo usage nhà cung cấp AI trả về). */
-export async function spendGuestTokens(sid: string, ip: string, tokens: number): Promise<void> {
-  const n = Math.max(0, Math.ceil(tokens));
+/** Cộng (n > 0) hoặc trả lại (n < 0) token cho cả 3 mức, nguyên tử trên từng dòng. */
+async function addTokens(sid: string, ip: string, n: number): Promise<void> {
   if (!n) return;
   const now = Date.now();
+  const keys = rules(sid, ip).map((r) => r.key);
+  if (n < 0) {
+    // hits là INT UNSIGNED: "hits - x" âm là lỗi tràn số trên MySQL/TiDB → so sánh trước khi trừ
+    await realExecute('UPDATE rate_limits SET hits = IF(hits > ?, hits - ?, 0) WHERE k IN (?) AND reset_at > ?', [-n, -n, keys, now]);
+    return;
+  }
   await realExecute(
     `INSERT INTO rate_limits (k, hits, reset_at) VALUES ?
      ON DUPLICATE KEY UPDATE hits = IF(reset_at <= ?, VALUES(hits), hits + VALUES(hits)),
                              reset_at = IF(reset_at <= ?, VALUES(reset_at), reset_at)`,
-    [rules(sid, ip).map((r) => [r.key, n, now + DAY]), now, now]);
+    [keys.map((k) => [k, n, now + DAY]), now, now]);
+}
+
+/** Giữ chỗ TRƯỚC khi gọi AI: cộng ngay số token tối đa câu này có thể tốn rồi mới đọc lại.
+ *  (Kiểm rồi mới trừ sau khi AI trả lời thì nhiều câu gửi cùng lúc đều thấy còn hạn mức và cùng lọt.)
+ *  Được đi tiếp nếu trước lần cộng này mức đó còn chưa hết → vượt tối đa 1 câu, kể cả khi gửi song song.
+ *  Trả về số token đã giữ; gọi settleGuestTokens sau khi xong (kể cả khi lỗi). */
+export async function reserveGuestTokens(sid: string, ip: string, tokens: number): Promise<number> {
+  const n = Math.max(1, Math.ceil(tokens));
+  await addTokens(sid, ip, n);
+  const rs = rules(sid, ip);
+  const rows = await realQuery<RowDataPacket>('SELECT k, hits FROM rate_limits WHERE k IN (?) AND reset_at > ?', [rs.map((r) => r.key), Date.now()]);
+  const used = (k: string) => Number(rows.find((r) => String(r.k) === k)?.hits ?? 0);
+  if (rs.some((r) => used(r.key) - n >= r.limit)) {
+    await addTokens(sid, ip, -n);
+    throw new ApiError(402, EXHAUSTED);
+  }
+  return n;
+}
+
+/** Chốt số token thật (usage nhà cung cấp AI trả về; 0 nếu lỗi) so với số đã giữ chỗ. */
+export async function settleGuestTokens(sid: string, ip: string, reserved: number, used: number): Promise<void> {
+  await addTokens(sid, ip, Math.max(0, Math.ceil(used)) - reserved);
 }

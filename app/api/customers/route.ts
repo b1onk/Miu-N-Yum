@@ -22,7 +22,7 @@ export const POST = withAuth(async (req, { user, audit }) => {
   const body = await readJson(req);
   const name = str(body.name, 'Tên khách hàng', { required: true });
   const initial = int(body.initialAmount, 'Số tiền');
-  assertCreditLimit(user.role, initial);
+  await assertCreditLimit(user, initial);
   const r = applyRewards(initial, 0);
   const res = await execute('INSERT INTO customers (name, balance, pending) VALUES (?, ?, ?)', [name, r.balance, r.pending]);
   audit({ id: res.insertId, name, initial });

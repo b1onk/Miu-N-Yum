@@ -109,7 +109,7 @@ export default function SettingsPage() {
       confirmText: 'Lưu mật khẩu',
       fields: [
         { name: 'current', label: 'Mật khẩu hiện tại', type: 'password', required: true },
-        { name: 'next', label: 'Mật khẩu mới (tối thiểu 8 ký tự)', type: 'password', required: true },
+        { name: 'next', label: 'Mật khẩu mới (tối thiểu 10 ký tự, không dùng mật khẩu phổ biến)', type: 'password', required: true },
         { name: 'again', label: 'Nhập lại mật khẩu mới', type: 'password', required: true },
       ],
     });

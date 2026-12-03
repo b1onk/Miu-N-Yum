@@ -4,7 +4,8 @@ import { generate } from '../demo-data';
 import { Sandbox } from './sandbox';
 
 /* Tài khoản trải nghiệm cho khách xem thử app:
- *  - Đăng nhập bằng GUEST_USERNAME / GUEST_PASSWORD (mặc định tester / tester123). Tắt hẳn: GUEST_LOGIN=0.
+ *  - Mặc định TẮT. Bật: GUEST_LOGIN=1 và đặt GUEST_PASSWORD (không có mật khẩu mặc định — mật khẩu viết sẵn trong mã
+ *    thì ai đọc mã cũng biết). Tên đăng nhập: GUEST_USERNAME (mặc định tester).
  *  - Toàn quyền như chủ quán nhưng dữ liệu nằm trong localStorage của trình duyệt (xem lib/guest/sandbox.ts).
  *  - Đóng tab / đăng xuất là mất phiên và xoá dữ liệu trên trình duyệt.
  *  - Trợ lý AI bị giới hạn token (lib/guest/quota.ts). */
@@ -13,7 +14,7 @@ import { Sandbox } from './sandbox';
 export const GUEST_UID = 2_000_000_000;
 export const GUEST_NAME = 'Khách trải nghiệm';
 
-export const guestEnabled = () => process.env.GUEST_LOGIN !== '0';
+export const guestEnabled = () => process.env.GUEST_LOGIN === '1' && !!process.env.GUEST_PASSWORD;
 export const guestUsername = () => (process.env.GUEST_USERNAME || 'tester').toLowerCase();
 
 const same = (a: string, b: string) => {
@@ -23,7 +24,7 @@ const same = (a: string, b: string) => {
 
 export function isGuestLogin(username: string, password: string): boolean {
   if (!guestEnabled() || username !== guestUsername()) return false;
-  return same(password, process.env.GUEST_PASSWORD || 'tester123');
+  return same(password, process.env.GUEST_PASSWORD!);
 }
 
 /** Dữ liệu khởi đầu của khách: bộ dữ liệu mẫu 200 ngày + vài đơn đang làm hôm nay. */

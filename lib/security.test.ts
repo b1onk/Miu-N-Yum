@@ -2,6 +2,34 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ipBucket } from './ip';
 import { passwordProblem } from './password';
+import { crossSiteWrite } from './csrf';
+import { GOOGLE_HOST } from './route-opt';
+
+test('chặn request ghi đến từ trang khác (CSRF)', () => {
+  const hosts = ['miunyum.netlify.app'];
+  const h = (o: Record<string, string>) => new Headers(o);
+  // Cùng trang → cho qua
+  assert.equal(crossSiteWrite('POST', h({ origin: 'https://miunyum.netlify.app', 'sec-fetch-site': 'same-origin' }), hosts), null);
+  // Đọc dữ liệu, Bearer token, hoặc không phải trình duyệt (không Origin/Sec-Fetch-Site) → cho qua
+  assert.equal(crossSiteWrite('GET', h({ origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' }), hosts), null);
+  assert.equal(crossSiteWrite('POST', h({ authorization: 'Bearer x', origin: 'https://evil.example' }), hosts), null);
+  assert.equal(crossSiteWrite('POST', h({}), hosts), null);
+  // Trang khác → chặn
+  assert.ok(crossSiteWrite('POST', h({ origin: 'https://evil.example' }), hosts));
+  assert.ok(crossSiteWrite('DELETE', h({ origin: 'https://other.netlify.app', 'sec-fetch-site': 'same-site' }), hosts));
+  assert.ok(crossSiteWrite('PUT', h({ 'sec-fetch-site': 'cross-site' }), hosts));
+  assert.ok(crossSiteWrite('POST', h({ origin: 'null' }), hosts));
+  assert.ok(crossSiteWrite('PATCH', h({ origin: 'https://miunyum.netlify.app.evil.example' }), hosts));
+});
+
+test('chỉ đi theo chuyển hướng tới tên miền Google thật', () => {
+  for (const ok of ['www.google.com', 'maps.google.com', 'google.com.vn', 'www.google.de', 'google.co.uk', 'maps.app.goo.gl', 'g.co']) {
+    assert.ok(GOOGLE_HOST.test(ok), ok);
+  }
+  for (const bad of ['google.evil.com', 'maps.google.com.evil.io', 'evilgoogle.com', 'goo.gl.evil.com', 'google.co.evil.com']) {
+    assert.ok(!GOOGLE_HOST.test(bad), bad);
+  }
+});
 
 test('IPv6 gom theo dải /64, IPv4 giữ nguyên', () => {
   assert.equal(ipBucket('203.0.113.7'), '203.0.113.7');

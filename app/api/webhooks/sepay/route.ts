@@ -44,9 +44,15 @@ function authorized(req: Request, raw: string): boolean {
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const unauthorized = () => NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
 
+let warned = false;
+
 export async function POST(req: Request) {
   try {
     const allowedIps = list(process.env.SEPAY_ALLOWED_IPS);
+    if (!warned && process.env.NODE_ENV === 'production' && !process.env.SEPAY_WEBHOOK_SECRET && !allowedIps.length) {
+      warned = true; // I-04: API key tĩnh lộ ra là giả được giao dịch → nên dùng chữ ký HMAC hoặc giới hạn IP của SePay
+      console.warn('SePay webhook: đang xác thực bằng API key tĩnh, chưa đặt SEPAY_WEBHOOK_SECRET hay SEPAY_ALLOWED_IPS.');
+    }
     if (allowedIps.length && !allowedIps.includes(clientIp(req))) return unauthorized();
 
     const raw = await readText(req, 64 * 1024);

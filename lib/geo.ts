@@ -3,7 +3,7 @@ import 'server-only';
 // Đổi máy chủ bằng biến môi trường GEOCODE_URL / OSRM_URL nếu tự host hoặc dùng nhà cung cấp khác cùng chuẩn.
 // Lưu ý: địa chỉ khách (không có tên/SĐT) được gửi tới các dịch vụ này. Kết quả được cache trong bảng geocode_cache.
 import { execute, query, type RowDataPacket } from './db';
-import { haversine, parseLatLng, type LatLng } from './route-opt';
+import { GOOGLE_HOST, haversine, parseLatLng, type LatLng } from './route-opt';
 import { ApiError, rateIp, type CurrentUser } from './api';
 import { consume, waitText } from './ratelimit';
 
@@ -108,7 +108,6 @@ export async function cleanCache(): Promise<number> {
 }
 
 const SHORT_HOSTS = new Set(['maps.app.goo.gl', 'goo.gl', 'g.co']);
-const GOOGLE_HOST = /(^|\.)google\.[a-z.]+$|(^|\.)goo\.gl$|^g\.co$/;
 
 /** Toạ độ từ chữ người dùng dán: "16.05, 108.21", link Google Maps đầy đủ, hoặc link rút gọn maps.app.goo.gl
  *  (mở link để lấy địa chỉ thật; chỉ đi theo chuyển hướng trong tên miền Google). */
@@ -208,6 +207,11 @@ export async function rememberAddress(address: string, p: LatLng) {
 export async function pinAddress(address: string, p: LatLng) {
   const key = norm(address).slice(0, 255);
   if (!key || parseLatLng(address)) return;
+  // Cache địa chỉ dùng chung cho cả quán: chỉ nhận toạ độ quanh vùng giao hàng (rộng hơn khung tìm kiếm ~50 km) — I-08
+  const m = 0.5;
+  if (!(p.lat >= DN_BOX.south - m && p.lat <= DN_BOX.north + m && p.lng >= DN_BOX.west - m && p.lng <= DN_BOX.east + m)) {
+    throw new ApiError(400, 'Toạ độ nằm quá xa khu vực giao hàng của quán.');
+  }
   await execute(
     `INSERT INTO geocode_cache (q, lat, lng, label, approx, pinned) VALUES (?, ?, ?, 'Ghim tay', 0, 1)
      ON DUPLICATE KEY UPDATE lat = VALUES(lat), lng = VALUES(lng), label = VALUES(label), approx = 0, pinned = 1, used_at = NOW()`,

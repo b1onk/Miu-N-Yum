@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Baloo_2, Nunito } from 'next/font/google';
+import { headers } from 'next/headers';
 import Script from 'next/script';
 import { Motion } from '@/components/motion';
 import './globals.css';
@@ -26,13 +27,15 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Nonce do proxy.ts tạo cho request này (CSP). Đọc headers() cũng buộc trang render động — bắt buộc khi dùng nonce.
+  const nonce = (await headers()).get('x-nonce') ?? undefined;
   return (
     <html lang="vi" className={`${body.variable} ${round.variable}`} suppressHydrationWarning>
       <body>
         {/* Đặt theme trước khi vẽ trang để không nháy sáng khi đang ở chế độ tối.
             Dùng next/script (beforeInteractive) thay cho <script> thô để React không cảnh báo. */}
-        <Script id="theme-init" strategy="beforeInteractive">{THEME_SCRIPT}</Script>
+        <Script id="theme-init" strategy="beforeInteractive" nonce={nonce}>{THEME_SCRIPT}</Script>
         {children}
         <Motion />
       </body>

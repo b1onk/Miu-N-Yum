@@ -9,7 +9,7 @@ import { Empty, HttpError, api, useApi, useMe } from './ui';
 interface Msg { role: 'user' | 'assistant'; content: string; meta?: AiAnswer; error?: boolean; limited?: boolean }
 /** guest: chỉ có ở tài khoản trải nghiệm — hạn mức token AI (left = 0 → hết lượt). */
 interface GuestQuota { limit: number; used: number; left: number; max_question?: number }
-interface AiStatus { configured: boolean; model: string; provider: string; guest?: GuestQuota }
+interface AiStatus { configured: boolean; model?: string; provider?: string; guest?: GuestQuota }
 
 const SUGGEST = [
   'Món nào đang là trend tháng này?',
@@ -281,7 +281,7 @@ export function AiChat() {
           <p className="sub" style={{ margin: '4px 0 0' }}>Chỉ trả lời dựa trên dữ liệu của quán trong app, có ghi nguồn và tự kiểm tra số liệu.</p>
         </div>
         {!!msgs.length && <button type="button" className="btn ghost small" onClick={clear} disabled={busy}>Hội thoại mới</button>}
-        {status.data.configured && <span className="muted-chip">{status.data.model}</span>}
+        {status.data.configured && status.data.model && <span className="muted-chip">{status.data.model}</span>}
       </div>
       {!status.data.configured && <NotConfigured />}
       <Conversation status={status.data} />

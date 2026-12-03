@@ -231,9 +231,16 @@ export default function App() {
   );
 }
 
-function isInternal(url: string) {
+/** Đúng trang của app (cùng origin). Chỉ trang này được dùng cầu nối JS (tải file, in, micro…). */
+function isAppPage(url: string) {
   const u = url.toLowerCase();
-  return u.startsWith(ORIGIN + '/') || u === ORIGIN || u.startsWith('about:') || u.startsWith('blob:') || u.startsWith('data:');
+  return u === ORIGIN || u.startsWith(ORIGIN + '/') || u.startsWith(ORIGIN + '?') || u.startsWith(ORIGIN + '#');
+}
+
+/** Tên tệp tải về: bỏ ký tự đường dẫn/điều khiển, không cho "." hay ".." đứng đầu (ghi ra ngoài thư mục cache). */
+function safeFileName(raw: string) {
+  const name = String(raw).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').replace(/^[.\s]+/, '').trim().slice(0, 120);
+  return name || 'tai-xuong';
 }
 
 function Shell() {
@@ -265,13 +272,15 @@ function Shell() {
 
   // Link ra ngoài (tel:, mailto:, trang khác) mở bằng app tương ứng của máy, không mở trong app
   const onShouldStart = useCallback((req: { url: string }) => {
-    if (isInternal(req.url)) return true;
+    if (isAppPage(req.url) || req.url === 'about:blank') return true;
+    // data:/blob: do trang tự tạo không được mở thành trang trong app (trang đó sẽ dùng được cầu nối JS)
+    if (/^(data|blob|javascript):/i.test(req.url)) return false;
     Linking.openURL(req.url).catch(() => {});
     return false;
   }, []);
 
   const onMessage = useCallback(async (e: WebViewMessageEvent) => {
-    if (!isInternal(e.nativeEvent.url)) return;
+    if (!isAppPage(e.nativeEvent.url)) return;
     let msg: BridgeMessage;
     try { msg = JSON.parse(e.nativeEvent.data); } catch { return; }
     try {
@@ -280,7 +289,7 @@ function Shell() {
         const top = ok(msg.top) ? msg.top : msg.dark ? DARK : LIGHT;
         setTheme({ dark: msg.dark, top, bottom: ok(msg.bottom) ? msg.bottom : top });
       } else if (msg.type === 'download') {
-        const name = msg.name.replace(/[\\/:*?"<>|]+/g, '_');
+        const name = safeFileName(msg.name);
         const file = new File(Paths.cache, name);
         if (file.exists) file.delete();
         file.create();
@@ -340,8 +349,9 @@ function Shell() {
             setSupportMultipleWindows={false}
             allowsBackForwardNavigationGestures
             allowsInlineMediaPlayback
-            // Trang web ghi âm (dự phòng khi máy không tự nhận giọng nói): cho dùng micro, quyền hệ thống vẫn hỏi người dùng
-            mediaCapturePermissionGrantType="grant"
+            // Trang web ghi âm (dự phòng khi máy không tự nhận giọng nói): chỉ trang của app được dùng micro,
+            // trang khác bị từ chối. Quyền micro của hệ thống vẫn hỏi người dùng.
+            mediaCapturePermissionGrantType="grantIfSameHostElseDeny"
             bounces={false}
             overScrollMode="never"
             contentInsetAdjustmentBehavior="never"

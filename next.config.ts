@@ -2,25 +2,8 @@ import type { NextConfig } from 'next';
 
 const dev = process.env.NODE_ENV !== 'production';
 
-// Content-Security-Policy: chỉ cho tải script/style/ảnh/kết nối từ chính tên miền của app.
-// 'unsafe-inline' cho script là bắt buộc vì Next.js chèn script inline khi render;
-// app không render HTML do người dùng nhập (React tự escape) nên rủi ro XSS vẫn thấp.
-// Dev cần thêm 'unsafe-eval' (React dev tools) và ws: (hot reload).
-const csp = [
-  "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ''}`,
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://tile.openstreetmap.org", // nền bản đồ trang Giao hàng
-  "font-src 'self' data:",
-  `connect-src 'self'${dev ? ' ws: wss:' : ''}`,
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'", // chống clickjacking: không trang nào được nhúng app vào iframe
-].join('; ');
-
+// Content-Security-Policy đặt trong proxy.ts (cần nonce mới cho mỗi request).
 const securityHeaders = [
-  { key: 'Content-Security-Policy', value: csp },
   { key: 'X-Frame-Options', value: 'DENY' },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },

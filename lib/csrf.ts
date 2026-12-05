@@ -1,4 +1,4 @@
-/** Chống CSRF (F-10): request ghi dữ liệu bằng cookie phải đến từ chính trang của app.
+/** Chống CSRF: request ghi dữ liệu bằng cookie phải đến từ chính trang của app.
  *  Không dựa riêng vào SameSite=Lax: lớp đó mất tác dụng nếu sau này dùng tên miền riêng có subdomain khác,
  *  hoặc đổi cookie sang SameSite=None.
  *  - GET/HEAD/OPTIONS: không đổi dữ liệu → bỏ qua.

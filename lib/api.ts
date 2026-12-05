@@ -134,7 +134,7 @@ export async function readBytes(req: Request, maxBytes: number): Promise<Buffer>
 
 /** Body JSON dạng object. Mặc định tối đa 64 KB — đủ cho mọi form của app. */
 export async function readJson(req: Request, { maxBytes = 64 * 1024 } = {}): Promise<Record<string, unknown>> {
-  // Chỉ nhận application/json: form HTML và fetch "đơn giản" (text/plain) từ trang khác không gửi được kiểu này (F-10)
+  // Chỉ nhận application/json: form HTML và fetch "đơn giản" (text/plain) từ trang khác không gửi được kiểu này
   const type = (req.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
   if (type !== 'application/json') throw new ApiError(415, 'Dữ liệu gửi lên phải là JSON.');
   const text = await readText(req, maxBytes);

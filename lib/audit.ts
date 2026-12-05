@@ -9,8 +9,8 @@ export async function writeAudit(e: AuditEntry): Promise<void> {
     const detail = e.detail === undefined ? '' : JSON.stringify(e.detail).slice(0, 8000);
     await execute('INSERT INTO audit_log (user_id, username, action, detail, ip) VALUES (?, ?, ?, ?, ?)',
       [e.userId ?? null, e.username.slice(0, 50), e.action.slice(0, 120), detail, e.ip.slice(0, 64)]);
-    // Giữ nhật ký 1 năm. SĐT/địa chỉ (của bản ghi đã xoá/sửa) chỉ giữ đầy đủ 90 ngày, sau đó che đi (I-05:
-    // dữ liệu cá nhân không giữ lâu hơn mức cần để tra lại thao tác nhầm).
+    // Giữ nhật ký 1 năm. SĐT/địa chỉ (của bản ghi đã xoá/sửa) chỉ giữ đầy đủ 90 ngày, sau đó che đi:
+    // dữ liệu cá nhân không giữ lâu hơn mức cần để tra lại thao tác nhầm.
     if (Math.random() < 0.01) {
       await execute('DELETE FROM audit_log WHERE created_at < DATE_SUB(NOW(), INTERVAL 365 DAY) LIMIT 1000');
       await maskOldPersonalData().catch((err) => console.error('Không che được dữ liệu cá nhân trong nhật ký:', err));

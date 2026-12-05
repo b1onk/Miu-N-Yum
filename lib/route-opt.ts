@@ -151,5 +151,5 @@ export function googleMapsLink(points: LatLng[]): string {
   return 'https://www.google.com/maps/dir/?' + q.toString();
 }
 
-// Chỉ tên miền Google thật: google.com, google.com.vn, google.de, google.co.uk… (không khớp google.evil.com — I-07)
+// Chỉ tên miền Google thật: google.com, google.com.vn, google.de, google.co.uk… (không khớp google.evil.com)
 export const GOOGLE_HOST = /^(?:[a-z0-9-]+\.)*google\.(?:com|[a-z]{2}|com\.[a-z]{2}|co\.[a-z]{2})$|^(?:[a-z0-9-]+\.)*goo\.gl$|^g\.co$/;

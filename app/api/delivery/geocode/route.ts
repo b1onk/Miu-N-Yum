@@ -24,7 +24,7 @@ export const POST = withAuth(async (req, { user }) => {
   try {
     return NextResponse.json({ geo: await geocode(address) });
   } catch (e) {
-    // Chi tiết lỗi của dịch vụ ngoài chỉ ghi log máy chủ, không trả cho trình duyệt (I-08)
+    // Chi tiết lỗi của dịch vụ ngoài chỉ ghi log máy chủ, không trả cho trình duyệt
     console.error('geocode', e);
     throw new ApiError(502, 'Không gọi được dịch vụ bản đồ. Thử lại sau ít phút.');
   }

@@ -12,14 +12,14 @@ const p = (s: string) => parseOrderMessage(s, MENU);
 const lines = (s: string) => p(s).lines.map((l) => [l.menuId, l.qty, l.size, l.price]);
 
 test('tin mẫu', () => {
-  assert.deepEqual(p('Nguyễn văn A\n1 hộ Gà cá mix đặc biệt\n vừa\nTổng 45k\n0931946921\n432 Trần Cao Văn'), {
-    name: 'Nguyễn văn A', phone: '0931946921', address: '432 Trần Cao Văn', total: 45000, ship: 0, discount: 0, unknown: [], notes: [], warnings: [],
+  assert.deepEqual(p('Nguyễn văn A\n1 hộ Gà cá mix đặc biệt\n vừa\nTổng 45k\n0905000111\n432 Trần Cao Văn'), {
+    name: 'Nguyễn văn A', phone: '0905000111', address: '432 Trần Cao Văn', total: 45000, ship: 0, discount: 0, unknown: [], notes: [], warnings: [],
     lines: [{ menuId: 1, name: 'Gà cá mix đặc biệt', price: 45000, qty: 1, size: 'vua' }],
   });
 });
 test('có nhãn, không dấu, khác thứ tự', () => {
-  const r = p('SDT: +84 931 946 921\nDia chi: 12/3 Le Loi, Thanh Khe, Da Nang\nTen: Chi Lan\n2 hop ga ca mix dac biet size L\ntong cong: 120.000đ');
-  assert.deepEqual([r.phone, r.address, r.name, r.total], ['0931946921', '12/3 Le Loi, Thanh Khe, Da Nang', 'Chi Lan', 120000]);
+  const r = p('SDT: +84 905 000 111\nDia chi: 12/3 Le Loi, Thanh Khe, Da Nang\nTen: Chi Lan\n2 hop ga ca mix dac biet size L\ntong cong: 120.000đ');
+  assert.deepEqual([r.phone, r.address, r.name, r.total], ['0905000111', '12/3 Le Loi, Thanh Khe, Da Nang', 'Chi Lan', 120000]);
   assert.deepEqual(r.lines.map((l) => [l.menuId, l.qty, l.size]), [[1, 2, 'to']]);
 });
 test('một dòng', () => {

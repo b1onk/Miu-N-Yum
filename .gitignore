@@ -11,3 +11,10 @@ next-env.d.ts
 .kombai/
 .qodo/
 .claude/
+
+# Báo cáo kiểm tra bảo mật / audit nội bộ — không đưa lên repo
+*audit*.md
+*audit*.pdf
+*audit*.txt
+/audits/
+/reports-internal/

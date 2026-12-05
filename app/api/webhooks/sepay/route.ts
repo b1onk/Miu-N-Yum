@@ -50,7 +50,7 @@ export async function POST(req: Request) {
   try {
     const allowedIps = list(process.env.SEPAY_ALLOWED_IPS);
     if (!warned && process.env.NODE_ENV === 'production' && !process.env.SEPAY_WEBHOOK_SECRET && !allowedIps.length) {
-      warned = true; // I-04: API key tĩnh lộ ra là giả được giao dịch → nên dùng chữ ký HMAC hoặc giới hạn IP của SePay
+      warned = true; // API key tĩnh lộ ra là giả được giao dịch → nên dùng chữ ký HMAC hoặc giới hạn IP của SePay
       console.warn('SePay webhook: đang xác thực bằng API key tĩnh, chưa đặt SEPAY_WEBHOOK_SECRET hay SEPAY_ALLOWED_IPS.');
     }
     if (allowedIps.length && !allowedIps.includes(clientIp(req))) return unauthorized();

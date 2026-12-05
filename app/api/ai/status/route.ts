@@ -8,7 +8,7 @@ import { GUEST_AI, guestQuota } from '@/lib/guest/quota';
 export const GET = withAuth(async (req, { user }) => {
   const c = aiConfig();
   const guest = user.guest ? { ...(await guestQuota(user.sid, rateIp(req))), max_question: GUEST_AI.maxQuestion } : undefined;
-  // Nhà cung cấp và model AI chỉ chủ quán cần biết (I-02); nhân viên và khách chỉ cần biết AI đã bật chưa
+  // Nhà cung cấp và model AI chỉ chủ quán cần biết; nhân viên và khách chỉ cần biết AI đã bật chưa
   if (user.role !== 'owner') return NextResponse.json({ configured: aiReady(c), guest });
   const main = c.apiKey ? { model: c.model, provider: new URL(c.baseUrl).hostname } : c.backup && { model: c.backup.model, provider: new URL(c.backup.baseUrl).hostname };
   return NextResponse.json({

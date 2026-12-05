@@ -207,7 +207,7 @@ export async function rememberAddress(address: string, p: LatLng) {
 export async function pinAddress(address: string, p: LatLng) {
   const key = norm(address).slice(0, 255);
   if (!key || parseLatLng(address)) return;
-  // Cache địa chỉ dùng chung cho cả quán: chỉ nhận toạ độ quanh vùng giao hàng (rộng hơn khung tìm kiếm ~50 km) — I-08
+  // Cache địa chỉ dùng chung cho cả quán: chỉ nhận toạ độ quanh vùng giao hàng (rộng hơn khung tìm kiếm ~50 km)
   const m = 0.5;
   if (!(p.lat >= DN_BOX.south - m && p.lat <= DN_BOX.north + m && p.lng >= DN_BOX.west - m && p.lng <= DN_BOX.east + m)) {
     throw new ApiError(400, 'Toạ độ nằm quá xa khu vực giao hàng của quán.');

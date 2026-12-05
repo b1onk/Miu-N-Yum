@@ -13,7 +13,7 @@ export interface LiveUser { tv: number; role: Role }
 const TTL = 10_000;
 const seen = new Map<string, LiveUser & { at: number; uid: number }>();
 
-/** Hết hạn khi không dùng (I-03): bỏ máy (máy dùng chung ở quầy) quá thời gian này thì phải đăng nhập lại.
+/** Hết hạn khi không dùng: bỏ máy (máy dùng chung ở quầy) quá thời gian này thì phải đăng nhập lại.
  *  sessions.expires_at là hạn "không hoạt động", được dời tới mỗi khi phiên còn được dùng.
  *  Hạn tuyệt đối vẫn là SESSION_MAX_AGE (7 ngày, nằm trong JWT). Đổi bằng SESSION_IDLE_HOURS. */
 export const SESSION_IDLE_MS = (() => {

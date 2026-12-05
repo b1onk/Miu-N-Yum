@@ -4,7 +4,7 @@ import { crossSiteWrite } from '@/lib/csrf';
 
 const dev = process.env.NODE_ENV !== 'production';
 
-// Content-Security-Policy với nonce riêng cho mỗi request (F-11): chỉ script do Next.js render (có nonce)
+// Content-Security-Policy với nonce riêng cho mỗi request: chỉ script do Next.js render (có nonce)
 // và script do chúng nạp tiếp ('strict-dynamic') được chạy; script chèn vào HTML bị chặn.
 // Style vẫn cần 'unsafe-inline' vì React dùng thuộc tính style.
 // Dev cần thêm 'unsafe-eval' (React dev tools) và ws: (hot reload).

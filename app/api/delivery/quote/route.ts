@@ -19,7 +19,7 @@ export const POST = withAuth(async (req, { user }) => {
   try {
     geo = picked ? { ...picked, approx: false } : await geocode(address);
   } catch (e) {
-    console.error('geocode', e); // chi tiết lỗi dịch vụ ngoài chỉ ghi log, không trả cho trình duyệt (I-08)
+    console.error('geocode', e); // chi tiết lỗi dịch vụ ngoài chỉ ghi log, không trả cho trình duyệt
     throw new ApiError(502, 'Không gọi được dịch vụ bản đồ. Thử lại sau ít phút.');
   }
   if (!geo) return NextResponse.json({ found: false });

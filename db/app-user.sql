@@ -12,4 +12,10 @@ CREATE DATABASE IF NOT EXISTS miunyum_dev CHARACTER SET utf8mb4 COLLATE utf8mb4_
 CREATE USER '<PREFIX>.miu_dev'@'%' IDENTIFIED BY '<MAT_KHAU_DEV>';
 GRANT ALL PRIVILEGES ON miunyum_dev.* TO '<PREFIX>.miu_dev'@'%';
 
--- 3) Sau khi Netlify chạy ổn với miu_app: đổi mật khẩu root và chỉ dùng root khi cần npm run db:init.
+-- 3) Tài khoản trải nghiệm (GUEST_LOGIN=1, khai báo GUEST_DB_USER / GUEST_DB_PASSWORD trên Netlify):
+--    mỗi lượt bấm "Trải nghiệm" tạo 1 database tạm tên miunyum_g_..., đăng xuất / hết hạn thì xoá.
+--    Tài khoản này CHỈ có quyền trên các database tạm đó, không đọc được dữ liệu quán.
+CREATE USER '<PREFIX>.miu_guest'@'%' IDENTIFIED BY '<MAT_KHAU_GUEST>';
+GRANT ALL PRIVILEGES ON `miunyum\_g\_%`.* TO '<PREFIX>.miu_guest'@'%';
+
+-- 4) Sau khi Netlify chạy ổn với miu_app: đổi mật khẩu root và chỉ dùng root khi cần npm run db:init.

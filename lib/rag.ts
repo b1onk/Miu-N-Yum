@@ -3,7 +3,7 @@ import { query, type RowDataPacket } from './db';
 import { adviceData, adviceReport } from './advisor';
 import { analytics, costBook, safe } from './analytics';
 import { todayLocal } from './api';
-import { inSandbox } from './db';
+import { inGuestDb } from './db';
 
 /* =====================================================================
  * RAG: kho tri thức CHỈ gồm dữ liệu của quán trong app + hướng dẫn dùng app.
@@ -40,7 +40,7 @@ const TTL = 5 * 60_000;
 
 export async function corpus(): Promise<Doc[]> {
   // Tài khoản trải nghiệm: dữ liệu riêng của khách, không đọc/ghi cache dùng chung của quán
-  if (inSandbox()) return buildCorpus();
+  if (inGuestDb()) return buildCorpus();
   const c = globalThis.__miuCorpus;
   if (c && Date.now() - c.at < TTL) return c.docs;
   const docs = await buildCorpus();

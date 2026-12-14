@@ -16,6 +16,8 @@ const nextConfig: NextConfig = {
   // mysql2 và exceljs chạy ở server, không cần bundle
   serverExternalPackages: ['mysql2', 'exceljs'],
   poweredByHeader: false,
+  // Nút "Trải nghiệm" tạo database tạm từ db/schema.sql → phải đóng gói file này cùng function trên Netlify
+  outputFileTracingIncludes: { '/api/auth/guest': ['./db/schema.sql'] },
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },

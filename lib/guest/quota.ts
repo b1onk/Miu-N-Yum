@@ -1,14 +1,15 @@
 import 'server-only';
 import { realExecute, realQuery, type RowDataPacket } from '../db';
 import { ApiError } from '../api';
+import { guestContact } from './names';
 
 /* Hạn mức AI của tài khoản trải nghiệm, đếm bằng TOKEN (không phải số câu hỏi), lưu trong bảng rate_limits
- * của database thật nên khách xoá localStorage hay đăng nhập lại cũng không reset được.
+ * của database thật (không phải database tạm của khách) nên mở phiên trải nghiệm mới cũng không reset được.
  * Ba mức, mức nào hết trước thì dừng:
- *  - mỗi phiên đăng nhập:          GUEST_AI_TOKENS          (mặc định 6.000 token ≈ 5–8 câu)
- *  - mỗi IP trong 24 giờ:          GUEST_AI_TOKENS_PER_IP   (mặc định 15.000)
- *  - tất cả khách trong 24 giờ:    GUEST_AI_TOKENS_PER_DAY  (mặc định 150.000) — bảo vệ hạn mức của quán
- * Mỗi câu hỏi cũng bị giới hạn: câu hỏi ≤ 200 ký tự, dữ liệu gửi kèm ít hơn, câu trả lời ≤ GUEST_AI_MAX_TOKENS. */
+ *  - mỗi phiên đăng nhập:          GUEST_AI_TOKENS          (mặc định 2.500 token ≈ 2–4 câu)
+ *  - mỗi IP trong 24 giờ:          GUEST_AI_TOKENS_PER_IP   (mặc định 5.000)
+ *  - tất cả khách trong 24 giờ:    GUEST_AI_TOKENS_PER_DAY  (mặc định 40.000) — bảo vệ hạn mức của quán
+ * Mỗi câu hỏi cũng bị giới hạn: câu hỏi ≤ 150 ký tự, dữ liệu gửi kèm ít hơn, câu trả lời ≤ GUEST_AI_MAX_TOKENS. */
 
 const DAY = 24 * 3600_000;
 const envInt = (k: string, d: number) => {
@@ -18,21 +19,23 @@ const envInt = (k: string, d: number) => {
 
 export const GUEST_AI = {
   /** Câu hỏi tối đa bao nhiêu ký tự. */
-  maxQuestion: 200,
+  maxQuestion: 150,
   /** Ngữ cảnh RAG gửi kèm (ký tự) và số đoạn tối đa — tài khoản thật: 3.000 / 5. */
-  contextBudget: 1500,
+  contextBudget: 1200,
   maxDocs: 3,
   /** Token trả lời tối đa mỗi câu (model gpt-oss tính cả phần suy nghĩ nên được thêm). */
-  maxTokens: () => envInt('GUEST_AI_MAX_TOKENS', 300),
+  maxTokens: () => envInt('GUEST_AI_MAX_TOKENS', 250),
 };
 
-export const EXHAUSTED = 'Đã hết lượt trải nghiệm.';
+/** Lời nhắn khi hết hạn mức: mời liên hệ để có tài khoản riêng. */
+export const exhausted = (what = 'AI') =>
+  `Đã hết lượt dùng ${what} của tài khoản trải nghiệm. Liên hệ ${guestContact()} để được tạo tài khoản riêng.`;
 
 function rules(sid: string, ip: string) {
   return [
-    { key: `guestai:s:${sid}`, limit: envInt('GUEST_AI_TOKENS', 6000) },
-    { key: `guestai:ip:${ip.slice(0, 64)}`, limit: envInt('GUEST_AI_TOKENS_PER_IP', 15000) },
-    { key: 'guestai:all', limit: envInt('GUEST_AI_TOKENS_PER_DAY', 150000) },
+    { key: `guestai:s:${sid}`, limit: envInt('GUEST_AI_TOKENS', 2500) },
+    { key: `guestai:ip:${ip.slice(0, 64)}`, limit: envInt('GUEST_AI_TOKENS_PER_IP', 5000) },
+    { key: 'guestai:all', limit: envInt('GUEST_AI_TOKENS_PER_DAY', 40000) },
   ];
 }
 
@@ -51,7 +54,7 @@ export async function guestQuota(sid: string, ip: string): Promise<GuestQuota> {
 /** Chặn trước khi gọi AI nếu đã hết. */
 export async function assertGuestQuota(sid: string, ip: string): Promise<GuestQuota> {
   const q = await guestQuota(sid, ip);
-  if (q.left <= 0) throw new ApiError(402, EXHAUSTED);
+  if (q.left <= 0) throw new ApiError(402, exhausted());
   return q;
 }
 
@@ -84,7 +87,7 @@ export async function reserveGuestTokens(sid: string, ip: string, tokens: number
   const used = (k: string) => Number(rows.find((r) => String(r.k) === k)?.hits ?? 0);
   if (rs.some((r) => used(r.key) - n >= r.limit)) {
     await addTokens(sid, ip, -n);
-    throw new ApiError(402, EXHAUSTED);
+    throw new ApiError(402, exhausted());
   }
   return n;
 }

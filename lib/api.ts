@@ -4,7 +4,8 @@ import { NextResponse } from 'next/server';
 import { SESSION_COOKIE, bearerToken, clearedSessionCookie, verifySession, type SessionPayload } from './session';
 import { liveSession } from './sessions-db';
 import { writeAudit } from './audit';
-import { inSandbox } from './db';
+import { runInGuestDb } from './db';
+import { GUEST_BLOCKED, guestDbName } from './guest/names';
 import { consumeAmount } from './ratelimit';
 import { ipBucket } from './ip';
 
@@ -19,8 +20,14 @@ export class ApiError extends Error {
 
 export type CurrentUser = SessionPayload & { role: Role };
 
-/** Tài khoản trải nghiệm chỉ được chạy API qua /api/guest (dữ liệu từ localStorage), không bao giờ trên database thật. */
-export const GUEST_OUTSIDE = 'Phiên trải nghiệm đã kết thúc (đã đóng trang hoặc mở ở tab khác). Hãy đăng nhập lại.';
+/** Database tạm của phiên trải nghiệm đã bị xoá (hết hạn, hoặc đã đăng xuất ở tab khác). */
+export const GUEST_ENDED = 'Phiên trải nghiệm đã kết thúc, dữ liệu thử đã được xoá. Bấm "Trải nghiệm" để bắt đầu lại.';
+
+function guestEnded(): Response {
+  const res = NextResponse.json({ error: GUEST_ENDED }, { status: 401 });
+  res.cookies.set(clearedSessionCookie());
+  return res;
+}
 
 /** fresh = true: luôn hỏi DB (thao tác ghi, dữ liệu nhạy cảm) để phiên đã thu hồi mất hiệu lực ngay trên mọi instance. */
 export async function getSession(fresh = true): Promise<CurrentUser | null> {
@@ -55,23 +62,36 @@ export function withAuth<C extends object>(fn: Handler<C>, opts: AuthOpts = {}) 
         res.cookies.set(clearedSessionCookie());
         return res;
       }
-      if (user.guest && !inSandbox()) {
-        const res = NextResponse.json({ error: GUEST_OUTSIDE }, { status: 401 });
-        res.cookies.set(clearedSessionCookie());
-        return res;
-      }
       const path = new URL(req.url).pathname;
-      const log = (action: string, detail?: unknown) =>
-        writeAudit({ userId: user.uid, username: user.username, action, detail, ip: clientIp(req) });
-      if (opts.owner && user.role !== 'owner') {
-        await log(`TỪ CHỐI ${req.method} ${path}`);
-        throw new ApiError(403, 'Chỉ tài khoản chủ quán được dùng chức năng này.');
+      const run = async () => {
+        const log = (action: string, detail?: unknown) =>
+          writeAudit({ userId: user.uid, username: user.username, action, detail, ip: clientIp(req) });
+        if (opts.owner && user.role !== 'owner') {
+          await log(`TỪ CHỐI ${req.method} ${path}`);
+          throw new ApiError(403, 'Chỉ tài khoản chủ quán được dùng chức năng này.');
+        }
+        let detail: unknown;
+        let noted = false;
+        const res = await fn(req, { ...ctx, user, audit: (d) => { detail = d; noted = true; } });
+        if ((write || noted) && opts.audit !== false && res.status < 400) await log(`${req.method} ${path}`, detail);
+        return res;
+      };
+      if (!user.guest) return await run();
+
+      // Khách trải nghiệm: mọi query của request (kể cả nhật ký) chạy trên database tạm của riêng phiên này
+      const database = guestDbName(user.sid);
+      if (!database) return guestEnded();
+      const blocked = GUEST_BLOCKED[path.replace(/\/+$/, '')];
+      if (blocked) throw new ApiError(403, blocked);
+      if (Math.random() < 0.02) {
+        void import('./guest/provision').then((m) => m.sweepGuestDbs()).catch((e) => console.error('Không dọn được database trải nghiệm:', e));
       }
-      let detail: unknown;
-      let noted = false;
-      const res = await fn(req, { ...ctx, user, audit: (d) => { detail = d; noted = true; } });
-      if ((write || noted) && opts.audit !== false && res.status < 400) await log(`${req.method} ${path}`, detail);
-      return res;
+      try {
+        return await runInGuestDb(database, run);
+      } catch (err) {
+        if ((err as { code?: string })?.code === 'ER_BAD_DB_ERROR') return guestEnded();
+        throw err;
+      }
     } catch (err) {
       return errorResponse(err);
     }

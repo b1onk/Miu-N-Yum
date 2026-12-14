@@ -1,7 +1,6 @@
 import 'server-only';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { isLocalDb, sslConfig } from './ssl';
-import type { Sandbox } from './guest/sandbox';
 import mysql, { type Pool, type PoolConnection, type RowDataPacket, type ResultSetHeader } from 'mysql2/promise';
 
 export const TIMEZONE = process.env.DB_TIMEZONE || '+07:00';
@@ -10,6 +9,8 @@ declare global {
   // Giữ 1 pool duy nhất khi hot-reload (dev) và giữa các lần gọi trong cùng 1 function (Netlify)
   var __miuPool: Pool | undefined;
   var __miuPoolKey: string | undefined;
+  var __miuGuestPool: Pool | undefined;
+  var __miuGuestPoolKey: string | undefined;
 }
 
 // Đổi .env khi đang chạy dev thì tạo pool mới thay vì giữ kết nối cũ
@@ -65,30 +66,78 @@ export function db(): Pool {
 }
 
 /* ---------- Tài khoản trải nghiệm ----------
- * Trong lúc chạy request của khách trải nghiệm (app/api/guest), mọi query()/execute()/transaction()
- * chạy trên database SQLite tạm dựng từ localStorage của khách (lib/guest/sandbox.ts), không chạm MySQL.
- * Chỉ realQuery()/realExecute() (giới hạn lượt, lượt AI) đi thẳng tới database thật. */
-const sandboxStore = new AsyncLocalStorage<Sandbox>();
-export const runInSandbox = <T>(sb: Sandbox, fn: () => Promise<T>) => sandboxStore.run(sb, fn);
-export const inSandbox = () => !!sandboxStore.getStore();
+ * Mỗi phiên trải nghiệm có một database MySQL tạm riêng (lib/guest/provision.ts), không dùng chung database của quán.
+ * Trong lúc chạy request của khách (withAuth → runInGuestDb), mọi query()/execute()/transaction() đi vào database đó
+ * qua pool riêng (GUEST_DB_*: nên là tài khoản MySQL chỉ có quyền trên các database tạm, xem db/app-user.sql).
+ * Chỉ realQuery()/realExecute() (giới hạn lượt, hạn mức AI) đi tới database thật. */
+const guestEnv = (k: string) => process.env[`GUEST_DB_${k}`] || process.env[`DB_${k}`];
 
-/** Kết nối giả giống PoolConnection (query trả [rows, fields]) cho code viết theo mysql2. */
-function sandboxConn(sb: Sandbox): PoolConnection {
-  const q = async (sql: string | { sql: string }, params?: unknown[]) =>
-    [sb.run(typeof sql === 'string' ? sql : sql.sql, params ?? []), []];
-  return { query: q, execute: q, beginTransaction: async () => sb.begin(), commit: async () => sb.commit(),
-    rollback: async () => sb.rollback(), release: () => {} } as unknown as PoolConnection;
+export function guestConnOptions() {
+  return {
+    host: guestEnv('HOST') || '127.0.0.1',
+    port: Number(guestEnv('PORT') || 3306),
+    user: guestEnv('USER') || 'root',
+    password: guestEnv('PASSWORD') || '',
+    dateStrings: true as const,
+    decimalNumbers: true,
+    supportBigNumbers: true,
+    charset: 'utf8mb4',
+    ssl: sslConfig(),
+  };
+}
+
+function guestPool(): Pool {
+  const key = JSON.stringify(guestConnOptions());
+  if (!globalThis.__miuGuestPool || globalThis.__miuGuestPoolKey !== key) {
+    globalThis.__miuGuestPool?.end().catch(() => {});
+    const pool = mysql.createPool({ ...guestConnOptions(), connectionLimit: Number(process.env.DB_POOL_SIZE || 3), maxIdle: 1,
+      idleTimeout: 30_000, enableKeepAlive: true });
+    pool.pool.on('connection', (conn) => { conn.query(`SET time_zone = ${mysql.escape(TIMEZONE)}`); });
+    globalThis.__miuGuestPool = pool;
+    globalThis.__miuGuestPoolKey = key;
+  }
+  return globalThis.__miuGuestPool;
+}
+
+interface GuestCtx { database: string; conn?: Promise<PoolConnection> }
+const guestStore = new AsyncLocalStorage<GuestCtx>();
+export const inGuestDb = () => !!guestStore.getStore();
+
+async function guestConn(database: string): Promise<PoolConnection> {
+  const conn = await guestPool().getConnection();
+  try {
+    await conn.query(`USE ${mysql.escapeId(database)}`);
+  } catch (err) {
+    conn.release();
+    throw err;
+  }
+  return conn;
+}
+
+/** Chạy fn với mọi query trỏ vào database tạm `database`; 1 kết nối dùng chung cho cả request, trả lại khi xong. */
+export async function runInGuestDb<T>(database: string, fn: () => Promise<T>): Promise<T> {
+  const ctx: GuestCtx = { database };
+  try {
+    return await guestStore.run(ctx, fn);
+  } finally {
+    if (ctx.conn) (await ctx.conn.catch(() => null))?.release();
+  }
+}
+
+function guestShared(ctx: GuestCtx): Promise<PoolConnection> {
+  ctx.conn ??= guestConn(ctx.database);
+  return ctx.conn;
 }
 
 export async function query<T extends RowDataPacket>(sql: string, params: unknown[] = []): Promise<T[]> {
-  const sb = sandboxStore.getStore();
-  if (sb) return sb.run(sql, params) as T[];
+  const g = guestStore.getStore();
+  if (g) return (await (await guestShared(g)).query<T[]>(sql, params))[0];
   return realQuery<T>(sql, params);
 }
 
 export async function execute(sql: string, params: unknown[] = []): Promise<ResultSetHeader> {
-  const sb = sandboxStore.getStore();
-  if (sb) return sb.run(sql, params) as unknown as ResultSetHeader;
+  const g = guestStore.getStore();
+  if (g) return (await (await guestShared(g)).query<ResultSetHeader>(sql, params))[0];
   return realExecute(sql, params);
 }
 
@@ -104,19 +153,9 @@ export async function realExecute(sql: string, params: unknown[] = []): Promise<
 }
 
 export async function transaction<T>(fn: (conn: PoolConnection) => Promise<T>): Promise<T> {
-  const sb = sandboxStore.getStore();
-  if (sb) {
-    sb.begin();
-    try {
-      const result = await fn(sandboxConn(sb));
-      sb.commit();
-      return result;
-    } catch (err) {
-      sb.rollback();
-      throw err;
-    }
-  }
-  const conn = await db().getConnection();
+  const g = guestStore.getStore();
+  // Giao dịch dùng kết nối riêng: query song song khác trong cùng request không lẫn vào giao dịch
+  const conn = g ? await guestConn(g.database) : await db().getConnection();
   try {
     await conn.beginTransaction();
     const result = await fn(conn);

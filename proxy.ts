@@ -51,7 +51,7 @@ export async function proxy(req: NextRequest) {
     return session ? done(NextResponse.redirect(new URL('/', req.url))) : next();
   }
   if (pathname.startsWith('/api/')) {
-    return session || pathname === '/api/auth/login'
+    return session || pathname === '/api/auth/login' || pathname === '/api/auth/guest'
       ? next()
       : done(NextResponse.json({ error: 'Bạn cần đăng nhập.' }, { status: 401 }));
   }

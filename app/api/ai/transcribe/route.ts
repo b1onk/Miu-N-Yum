@@ -5,6 +5,7 @@ import { aiConfig } from '@/lib/ai';
 const GEMINI_HOST = 'https://generativelanguage.googleapis.com';
 import { query, type RowDataPacket } from '@/lib/db';
 import { consume, waitText } from '@/lib/ratelimit';
+import { exhausted } from '@/lib/guest/quota';
 
 // POST /api/ai/transcribe (multipart: audio) → { text, unclear }
 // Dự phòng khi máy / trình duyệt không có nhận giọng nói sẵn: gửi file ghi âm lên dịch vụ chuyển giọng nói.
@@ -26,10 +27,10 @@ export const POST = withAuth(async (req, { user }) => {
   // Khách trải nghiệm: ít lượt hơn, tính theo phiên + IP + tổng mọi khách trong ngày
   const DAY = 24 * 3600_000;
   const wait = await consume(user.guest
-    ? [{ key: `stt:g:${user.sid}`, limit: 8, windowMs: DAY }, { key: `stt:gip:${rateIp(req)}`, limit: 15, windowMs: DAY },
-       { key: 'stt:gall', limit: 300, windowMs: DAY }]
+    ? [{ key: `stt:g:${user.sid}`, limit: 5, windowMs: DAY }, { key: `stt:gip:${rateIp(req)}`, limit: 8, windowMs: DAY },
+       { key: 'stt:gall', limit: 150, windowMs: DAY }]
     : [{ key: `stt:${user.uid}`, limit: 40, windowMs: 3600_000 }]);
-  if (wait && user.guest) throw new ApiError(402, 'Đã hết lượt trải nghiệm ghi âm.');
+  if (wait && user.guest) throw new ApiError(402, exhausted('ghi âm'));
   if (wait) throw new ApiError(429, `Đã ghi âm quá nhiều lần, thử lại sau ${waitText(wait)}.`);
 
   const form = await req.formData().catch(() => null);

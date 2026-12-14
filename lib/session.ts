@@ -17,7 +17,7 @@ export interface SessionPayload {
   tv: number;
   /** Mã phiên trong bảng sessions. Đăng xuất = xoá dòng này → token hết hiệu lực ngay. */
   sid: string;
-  /** Tài khoản trải nghiệm (lib/guest): không có dòng trong bảng sessions, dữ liệu nằm ở trình duyệt. */
+  /** Tài khoản trải nghiệm (lib/guest): không có dòng trong bảng sessions, dữ liệu nằm ở database tạm riêng. */
   guest?: boolean;
 }
 
@@ -58,8 +58,8 @@ export async function verifySession(token: string | undefined): Promise<SessionP
   return { uid: p.uid, username: p.username, name: String(p.name ?? ''), tv: p.tv, sid: p.sid, ...(p.guest === true ? { guest: true } : {}) };
 }
 
-/** Phiên trải nghiệm: hết hạn sau GUEST_SESSION_HOURS giờ (mặc định 6). */
-export const GUEST_MAX_AGE = 60 * 60 * Math.min(48, Math.max(1, Number(process.env.GUEST_SESSION_HOURS) || 6));
+/** Phiên trải nghiệm: hết hạn sau GUEST_SESSION_HOURS giờ (mặc định 2), database tạm bị xoá theo. */
+export const GUEST_MAX_AGE = 60 * 60 * Math.min(48, Math.max(1, Number(process.env.GUEST_SESSION_HOURS) || 2));
 export const signGuestSession = (payload: Omit<SessionPayload, 'guest'>) => sign({ ...payload, guest: true }, SESSION_AUD, GUEST_MAX_AGE);
 
 /* ---------- Thiết bị tin cậy ----------

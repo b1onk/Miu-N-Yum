@@ -5,8 +5,7 @@ import { NextResponse } from 'next/server';
 import { query, type RowDataPacket } from '@/lib/db';
 import { clientIp, errorResponse, ipBucket, readJson, str } from '@/lib/api';
 import { writeAudit } from '@/lib/audit';
-import { DEVICE_COOKIE, deviceCookie, guestSessionCookie, sessionCookie, signDevice, signGuestSession, verifyDevice } from '@/lib/session';
-import { GUEST_NAME, GUEST_UID, isGuestLogin } from '@/lib/guest/account';
+import { DEVICE_COOKIE, deviceCookie, sessionCookie, signDevice, verifyDevice } from '@/lib/session';
 import { createSession } from '@/lib/sessions-db';
 import { consume, refund, remember, remembered, waitText, type Rule } from '@/lib/ratelimit';
 
@@ -56,26 +55,6 @@ export async function POST(req: Request) {
 
     const ip = clientIp(req); // ghi nhật ký
     const rip = ipBucket(ip); // key giới hạn (IPv6 gom theo /64)
-
-    // Tài khoản trải nghiệm: không đụng database, dữ liệu nằm ở trình duyệt (lib/guest)
-    if (isGuestLogin(username, password)) {
-      if (body.client === 'mobile') {
-        return NextResponse.json({ error: 'Tài khoản trải nghiệm chỉ dùng được trên trình duyệt web.' }, { status: 403 });
-      }
-      // Giới hạn số phiên khách tạo ra: mỗi phiên có hạn mức AI / lượt gọi riêng, tạo vô hạn phiên là lách được hết
-      const wait = await consume([
-        { key: `guest:login:ip:${rip}`, limit: 20, windowMs: 60 * MIN },
-        { key: 'guest:login:all', limit: 600, windowMs: 60 * MIN },
-      ]);
-      if (wait) {
-        return NextResponse.json({ error: `Đã tạo quá nhiều phiên trải nghiệm. Thử lại sau ${waitText(wait)}.` },
-          { status: 429, headers: { 'Retry-After': String(wait) } });
-      }
-      const token = await signGuestSession({ uid: GUEST_UID, username, name: GUEST_NAME, tv: 0, sid: 'g-' + randomBytes(16).toString('hex') });
-      const res = NextResponse.json({ ok: true, guest: true });
-      res.cookies.set(guestSessionCookie(token));
-      return res;
-    }
 
     // Tên sai định dạng: trả lời y như sai mật khẩu (vẫn tính lượt theo IP và chạy bcrypt để thời gian phản hồi như nhau)
     if (!USERNAME_RE.test(username)) {

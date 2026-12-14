@@ -8,7 +8,7 @@ import { Empty, HttpError, api, useApi, useMe } from './ui';
 
 interface Msg { role: 'user' | 'assistant'; content: string; meta?: AiAnswer; error?: boolean; limited?: boolean }
 /** guest: chỉ có ở tài khoản trải nghiệm — hạn mức token AI (left = 0 → hết lượt). */
-interface GuestQuota { limit: number; used: number; left: number; max_question?: number }
+interface GuestQuota { limit: number; used: number; left: number; max_question?: number; message?: string }
 interface AiStatus { configured: boolean; model?: string; provider?: string; guest?: GuestQuota }
 
 const SUGGEST = [
@@ -150,7 +150,7 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       const limited = e instanceof HttpError && e.status === 429;
       // 402: tài khoản trải nghiệm đã dùng hết hạn mức token
-      if (e instanceof HttpError && e.status === 402) setQuota((q) => ({ limit: q?.limit ?? 0, used: q?.limit ?? 0, left: 0 }));
+      if (e instanceof HttpError && e.status === 402) setQuota((q) => ({ limit: q?.limit ?? 0, used: q?.limit ?? 0, left: 0, message: e.message }));
       add({ role: 'assistant', content: (e as Error).message, error: true, limited });
     } finally {
       busyRef.current = false;
@@ -242,12 +242,12 @@ function Conversation({ status, inputRef, compact }: { status: AiStatus; inputRe
       </div>
 
       {guest && (outOfQuota
-        ? <div className="ai-quota out" role="status">Đã hết lượt trải nghiệm.</div>
-        : <div className="ai-quota">Trải nghiệm AI: còn khoảng {guest.left.toLocaleString('vi-VN')} token · mỗi câu hỏi tối đa {guest.max_question ?? 200} ký tự</div>)}
+        ? <div className="ai-quota out" role="status">{guest.message || 'Đã hết lượt dùng AI của tài khoản trải nghiệm.'}</div>
+        : <div className="ai-quota">Trải nghiệm AI: còn khoảng {guest.left.toLocaleString('vi-VN')} token · mỗi câu hỏi tối đa {guest.max_question ?? 150} ký tự</div>)}
       <form className="chat-input" onSubmit={(e) => { e.preventDefault(); if (canAsk) submit(input); }}>
         <input ref={inputRef} className="input"
           placeholder={outOfQuota ? 'Đã hết lượt trải nghiệm' : compact ? 'Hỏi về doanh thu, món, kho…' : 'Hỏi về doanh thu, món, feedback, nhập kho, dự báo…'}
-          maxLength={guest ? guest.max_question ?? 200 : 500} aria-label="Câu hỏi cho trợ lý AI" enterKeyHint="send"
+          maxLength={guest ? guest.max_question ?? 150 : 500} aria-label="Câu hỏi cho trợ lý AI" enterKeyHint="send"
           value={input} onChange={(e) => setInput(e.target.value)} disabled={!canAsk} />
         <button className="btn primary" type="submit" disabled={busy || !input.trim() || !canAsk}>Gửi</button>
       </form>

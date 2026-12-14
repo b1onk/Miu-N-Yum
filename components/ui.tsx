@@ -5,7 +5,6 @@ import { createPortal } from 'react-dom';
 import { Cat, burst, motionOff, type Coat, type Mood, type Pose } from './cats';
 import { Icon, type IconName } from './icons';
 import { clearDraft } from './order-draft';
-import { guestFetch, guestPath, isGuestTab } from './guest';
 
 /* ---------- Tiện ích ---------- */
 const moneyFmt = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 });
@@ -37,8 +36,7 @@ export async function api<T = unknown>(url: string, init?: RequestInit & { json?
     body: json !== undefined ? JSON.stringify(json) : rest.body,
     cache: 'no-store',
   };
-  // Tab của tài khoản trải nghiệm: dữ liệu ở localStorage, đi qua /api/guest (components/guest.ts)
-  const res = isGuestTab() && guestPath(url) ? await guestFetch(url, req) : await fetch(url, req);
+  const res = await fetch(url, req);
   if (res.status === 401 && !url.startsWith('/api/auth/login')) {
     window.location.href = '/login?next=' + encodeURIComponent(window.location.pathname);
   }
@@ -340,7 +338,8 @@ export function useApi<T>(url: string | null) {
 }
 
 /* ---------- Tài khoản đang đăng nhập ---------- */
-export interface Me { username: string; name: string; role: 'owner' | 'staff'; guest?: boolean }
+/** guest: tài khoản trải nghiệm — guest_expires (ms) lúc dữ liệu thử bị xoá, contact: số liên hệ để có tài khoản riêng. */
+export interface Me { username: string; name: string; role: 'owner' | 'staff'; guest?: boolean; guest_expires?: number | null; contact?: string }
 export const useMe = () => useApi<Me>('/api/auth/me').data;
 /** Ẩn nút chỉ dành cho chủ quán. Máy chủ vẫn tự kiểm tra quyền; đây chỉ là giao diện. */
 export const useIsOwner = () => useMe()?.role === 'owner';

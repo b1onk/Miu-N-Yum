@@ -54,7 +54,7 @@ MiuNyum ra đời để thay cuốn sổ ghi đơn và file Excel của một qu
 - Hai quyền: **chủ quán** (toàn quyền) và **nhân viên** (bán hàng; không xoá, không sao lưu, không sửa giá / định lượng; có hạn mức tiền).
 - Mật khẩu bcrypt, phiên trong cookie httpOnly có ký số và thu hồi được, giới hạn đăng nhập sai, chống CSRF, CSP có nonce.
 - Nhật ký thao tác: ai làm gì, lúc nào (dữ liệu cá nhân trong nhật ký tự che sau 90 ngày).
-- **Tài khoản trải nghiệm** (tuỳ chọn): khách xem thử với dữ liệu mẫu nằm trong trình duyệt, không đụng database thật.
+- **Nút "Trải nghiệm"** (tuỳ chọn): khách dùng thử đủ chức năng, không cần mật khẩu, trên database MySQL tạm riêng có dữ liệu mẫu. Đăng xuất hoặc hết hạn là database bị xoá. AI bị giới hạn token.
 
 ### 💾 Sao lưu
 - Xuất toàn bộ dữ liệu ra JSON và khôi phục, tự chụp lại dữ liệu trước mỗi lần khôi phục để quay lại được.
@@ -110,7 +110,7 @@ Mở http://localhost:3000 và đăng nhập.
 
 Bắt buộc: `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `AUTH_SECRET` (và `DB_SSL=1` với hầu hết MySQL cloud).
 
-Tuỳ chọn: trợ lý AI (`AI_API_KEY`, `AI_BACKUP_API_KEY`…), webhook SePay (`SEPAY_WEBHOOK_SECRET`…), tài khoản trải nghiệm (`GUEST_*`), hạn mức nhân viên (`STAFF_*`). Mô tả đầy đủ trong [`.env.example`](.env.example).
+Tuỳ chọn: trợ lý AI (`AI_API_KEY`, `AI_BACKUP_API_KEY`…), webhook SePay (`SEPAY_WEBHOOK_SECRET`…), nút Trải nghiệm (`GUEST_LOGIN`, `GUEST_DB_*`, `GUEST_AI_*`…), hạn mức nhân viên (`STAFF_*`). Mô tả đầy đủ trong [`.env.example`](.env.example).
 
 ### Lệnh hữu ích
 

@@ -1,4 +1,4 @@
-// Dữ liệu mẫu dùng chung cho script npm run db:seed và tài khoản trải nghiệm (lib/guest).
+// Dữ liệu mẫu dùng chung cho script npm run db:seed và tài khoản trải nghiệm (lib/guest/provision.ts).
 // Hàm thuần, không đụng database.
 import { applyRewards } from './rewards';
 

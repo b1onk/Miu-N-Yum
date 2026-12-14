@@ -3,12 +3,15 @@ import { clientIp, getSession } from '@/lib/api';
 import { writeAudit } from '@/lib/audit';
 import { clearedSessionCookie } from '@/lib/session';
 import { revokeSession } from '@/lib/sessions-db';
+import { dropGuestDb } from '@/lib/guest/provision';
 
 // Đăng xuất: xoá phiên phía máy chủ nên token cũ (kể cả bản bị sao chép) hết hiệu lực, không chỉ xoá cookie.
 export async function POST(req: Request) {
   let res: NextResponse = NextResponse.json({ ok: true });
   try {
     const user = await getSession();
+    // Tài khoản trải nghiệm: xoá luôn database tạm của phiên
+    if (user?.guest) await dropGuestDb(user.sid);
     if (user && !user.guest) {
       await revokeSession(user.sid);
       await writeAudit({ userId: user.uid, username: user.username, action: 'ĐĂNG XUẤT', ip: clientIp(req) });

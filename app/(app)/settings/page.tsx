@@ -7,7 +7,6 @@ import { Icon } from '@/components/icons';
 import { FxToggle, ThemeToggle } from '@/components/shell';
 import { BANKS, bankName, type BankInfo } from '@/lib/vietqr';
 import { Modal, api, clearApiCache, dateTimeVi, useApi, useMe, useUi } from '@/components/ui';
-import { endGuest } from '@/components/guest';
 
 interface RestorePoint { id: number; created_by: string; size: number; created_at: string }
 interface AuditRow { id: number; username: string; action: string; detail: string; ip: string; created_at: string }
@@ -126,7 +125,6 @@ export default function SettingsPage() {
   async function logout() {
     await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
     clearApiCache();
-    if (me?.guest) endGuest(); // tài khoản trải nghiệm: xoá toàn bộ localStorage
     router.replace('/login');
     router.refresh();
   }

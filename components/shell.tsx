@@ -7,7 +7,6 @@ import { usePathname } from 'next/navigation';
 import { Cat, PetCat } from './cats';
 import { Icon, type IconName } from './icons';
 import { Modal, monthStartIso, prefetchApi, todayIso, useMe } from './ui';
-import { installGuestDownloads, isGuestTab } from './guest';
 
 // data(): các API trang đó gọi lúc mở, để tải trước khi rê chuột / chạm vào tab
 const range = () => `from=${monthStartIso()}&to=${todayIso()}`;
@@ -108,20 +107,18 @@ export function NewOrderButton() {
   return <Link href="/orders/new" className="btn primary desktop-only"><Icon name="plus" size={17} strokeWidth={2.6} />Tạo đơn</Link>;
 }
 
-/** Dải thông báo của tài khoản trải nghiệm + cho link tải file (Excel, JSON) chạy trên dữ liệu của khách. */
+/** Dải thông báo của tài khoản trải nghiệm. */
 export function GuestBanner() {
   const me = useMe();
-  const [tab, setTab] = useState(false);
-  useEffect(() => {
-    if (!isGuestTab()) return;
-    setTab(true);
-    return installGuestDownloads();
-  }, []);
-  if (!tab || !me?.guest) return null;
+  if (!me?.guest) return null;
+  const until = me.guest_expires ? new Date(me.guest_expires).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '';
   return (
     <div className="guest-banner" role="note">
       <Icon name="star" size={16} />
-      <span><b>Tài khoản trải nghiệm.</b> Dữ liệu mẫu chỉ lưu trên trình duyệt này, tự xoá khi đăng xuất hoặc đóng trang.</span>
+      <span>
+        <b>Tài khoản trải nghiệm.</b> Dữ liệu mẫu là của riêng bạn, cứ thử thoải mái; tự xoá khi đăng xuất{until && ` hoặc lúc ${until}`}.
+        {me.contact && <> Muốn dùng thật cho quán? Liên hệ <a href={`tel:${me.contact}`}>{me.contact}</a>.</>}
+      </span>
     </div>
   );
 }

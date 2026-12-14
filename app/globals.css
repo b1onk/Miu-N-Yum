@@ -88,6 +88,8 @@ h1,h2,h3{font-family:var(--serif);font-weight:600;letter-spacing:0}
 .section-title{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:0 0 14px}
 .section-title h2{margin:0}
 .footnote{font-size:12px;line-height:1.55;color:var(--muted);margin-top:14px}
+.login-or{display:flex;align-items:center;gap:10px;margin:14px 0;color:var(--muted);font-size:12px}
+.login-or::before,.login-or::after{content:"";flex:1;height:1px;background:var(--line)}
 .hint{font-size:12px;color:var(--muted);line-height:1.45}
 
 .layout{display:grid;grid-template-columns:320px 1fr;gap:16px;align-items:start}

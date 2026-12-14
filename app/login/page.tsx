@@ -4,7 +4,6 @@ import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Cat } from '@/components/cats';
 import { api } from '@/components/ui';
-import { endGuest, hasGuestTraces, startGuestTab } from '@/components/guest';
 
 /** Chỉ cho chuyển tới trang trong cùng tên miền.
  *  Kiểm tra bằng URL thật thay vì so chuỗi: "/\evil.com" hay "/<tab>/evil.com" đều bị trình duyệt hiểu là //evil.com. */
@@ -28,12 +27,12 @@ function LoginForm() {
   const [shy, setShy] = useState(false); // đang gõ mật khẩu: mèo che mắt
   const [busy, setBusy] = useState(false);
 
-  // Về tới trang đăng nhập = phiên trải nghiệm (nếu có) đã kết thúc: đóng tab, hết hạn, mở tab khác…
-  // → đăng xuất hẳn và xoá sạch dữ liệu trên trình duyệt
+  const [guestOn, setGuestOn] = useState(false);
+  const [guestBusy, setGuestBusy] = useState(false);
+
+  // Có mở chế độ trải nghiệm không (GUEST_LOGIN=1) → mới hiện nút "Trải nghiệm"
   useEffect(() => {
-    if (!hasGuestTraces()) return;
-    endGuest();
-    fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    fetch('/api/auth/guest', { cache: 'no-store' }).then((r) => r.json()).then((d) => setGuestOn(!!d?.enabled)).catch(() => {});
   }, []);
 
   async function submit(e: React.FormEvent) {
@@ -41,13 +40,26 @@ function LoginForm() {
     setBusy(true);
     setError('');
     try {
-      const r = await api<{ guest?: boolean }>('/api/auth/login', { method: 'POST', json: { username, password } });
-      if (r.guest) startGuestTab();
+      await api('/api/auth/login', { method: 'POST', json: { username, password } });
       router.replace(safeNext(params.get('next')));
       router.refresh();
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);
+    }
+  }
+
+  // Trải nghiệm: máy chủ tạo database tạm riêng có dữ liệu mẫu (mất vài giây), không cần mật khẩu
+  async function tryGuest() {
+    setGuestBusy(true);
+    setError('');
+    try {
+      await api('/api/auth/guest', { method: 'POST', json: {} });
+      router.replace('/');
+      router.refresh();
+    } catch (err) {
+      setError((err as Error).message);
+      setGuestBusy(false);
     }
   }
 
@@ -69,7 +81,14 @@ function LoginForm() {
         <label htmlFor="password">Mật khẩu</label>
         <input id="password" type="password" autoComplete="current-password" onFocus={() => setShy(true)} onBlur={() => setShy(false)} value={password} onChange={(e) => setPassword(e.target.value)} required />
       </div>
-      <button className="btn primary full big" disabled={busy}>{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
+      <button className="btn primary full big" disabled={busy || guestBusy}>{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
+      {guestOn && <>
+        <div className="login-or"><span>hoặc</span></div>
+        <button type="button" className="btn full big" onClick={tryGuest} disabled={busy || guestBusy}>
+          {guestBusy ? 'Đang chuẩn bị dữ liệu mẫu…' : 'Trải nghiệm'}
+        </button>
+        <p className="footnote">Dùng thử đầy đủ chức năng với dữ liệu mẫu riêng, không cần tài khoản. Dữ liệu tự xoá khi đăng xuất hoặc sau vài giờ.</p>
+      </>}
       <p className="footnote">Tài khoản do quản trị viên cấp. Liên hệ chủ quán nếu bạn chưa có tài khoản.</p>
     </form>
   );
